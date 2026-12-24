@@ -3,7 +3,8 @@
 //  Nextcloud Gallery
 //
 //  The "See All" destination for Home's Albums strip: every Nextcloud Photos album
-//  in a grid of cover tiles. Tapping one opens it via the ``GalleryNavigator``.
+//  in a grid of cover tiles. Tapping one opens it via the ``GalleryNavigator``;
+//  long-pressing offers Rename / Delete (``AlbumEditor``).
 //
 
 import UIKit
@@ -18,10 +19,11 @@ final class AllAlbumsViewController: UIViewController {
     private let statusView = GridStatusView()
     private let refreshControl = UIRefreshControl()
 
-    private var albums: [Album] = []
+    private let albumList = AlbumList()
     private var isLoading = false
     private var errorMessage: String?
     private var didInitialLoad = false
+    private var albumObserver: NSObjectProtocol?
 
     private var thumbnailStore: ThumbnailStore { environment.thumbnailStore }
 
@@ -35,6 +37,10 @@ final class AllAlbumsViewController: UIViewController {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    deinit {
+        if let albumObserver { NotificationCenter.default.removeObserver(albumObserver) }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
@@ -42,6 +48,12 @@ final class AllAlbumsViewController: UIViewController {
         setUpCollectionView()
         setUpStatusView()
         configureDataSource()
+        albumObserver = AlbumEditor.observe { [weak self] change in
+            guard let self else { return }
+            self.albumList.apply(change)
+            self.applySnapshot()
+            Task { await self.load() }
+        }
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
             self.collectionView.setCollectionViewLayout(self.makeLayout(), animated: false)
         }
@@ -113,17 +125,22 @@ final class AllAlbumsViewController: UIViewController {
         updateStatus()
         defer { isLoading = false; refreshControl.endRefreshing(); updateStatus() }
         do {
-            albums = try await client.listAlbums()
-            var snapshot = NSDiffableDataSourceSnapshot<Int, Album>()
-            snapshot.appendSections([0])
-            snapshot.appendItems(albums, toSection: 0)
-            await dataSource.apply(snapshot, animatingDifferences: true)
+            try await albumList.refresh(using: client)
+            applySnapshot()
         } catch {
             errorMessage = (error as? GalleryError)?.userMessage ?? error.localizedDescription
         }
     }
 
+    private func applySnapshot() {
+        var snapshot = NSDiffableDataSourceSnapshot<Int, Album>()
+        snapshot.appendSections([0])
+        snapshot.appendItems(albumList.albums, toSection: 0)
+        dataSource.apply(snapshot, animatingDifferences: true)
+    }
+
     private func updateStatus() {
+        let albums = albumList.albums
         if isLoading && albums.isEmpty {
             statusView.showLoading()
         } else if let errorMessage, albums.isEmpty {
@@ -143,5 +160,13 @@ extension AllAlbumsViewController: UICollectionViewDelegate {
         collectionView.deselectItem(at: indexPath, animated: true)
         guard let album = dataSource.itemIdentifier(for: indexPath) else { return }
         navigator?.openAlbum(album)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        guard let album = dataSource.itemIdentifier(for: indexPath) else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            return UIMenu(children: AlbumEditor.menuElements(forAlbum: album.name, client: self.client, presenter: self))
+        }
     }
 }

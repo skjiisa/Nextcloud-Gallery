@@ -55,13 +55,14 @@ final class HomeViewController: UIViewController {
 
     private var buttons: [HomeButton] = []
     private var favorites: [GridItemSnapshot] = []
-    private var albums: [Album] = []
+    private let albumList = AlbumList()
     private var tags: [TagPreview] = []
     /// Cover tiles for the media folder: the first feeds the Gallery button's single
     /// cover; all of them feed the Browse button's 2x2 folder composite.
     private var mediaCoverTiles: [CoverTile] = []
     private var didInitialLoad = false
     private var mediaObserver: NSObjectProtocol?
+    private var albumObserver: NSObjectProtocol?
 
     /// How many items each strip previews ("See All" opens the rest).
     private let stripLimit = 12
@@ -81,6 +82,7 @@ final class HomeViewController: UIViewController {
 
     deinit {
         if let mediaObserver { NotificationCenter.default.removeObserver(mediaObserver) }
+        if let albumObserver { NotificationCenter.default.removeObserver(albumObserver) }
     }
 
     override func viewDidLoad() {
@@ -92,6 +94,14 @@ final class HomeViewController: UIViewController {
         configureDataSource()
         refreshButtons()
         applySnapshot()   // show the browser buttons immediately
+
+        // Any album edit (here or elsewhere) can change the strip's names/counts/covers.
+        albumObserver = AlbumEditor.observe { [weak self] change in
+            guard let self else { return }
+            self.albumList.apply(change)
+            self.applySnapshot()
+            Task { await self.reloadAlbums() }
+        }
 
         // Rebuild the buttons when the media folder is set or cleared.
         mediaObserver = NotificationCenter.default.addObserver(
@@ -289,9 +299,9 @@ final class HomeViewController: UIViewController {
             snapshot.appendSections([.favorites])
             snapshot.appendItems(favorites.prefix(stripLimit).map(Item.favorite), toSection: .favorites)
         }
-        if !albums.isEmpty {
+        if !albumList.albums.isEmpty {
             snapshot.appendSections([.albums])
-            snapshot.appendItems(albums.prefix(stripLimit).map(Item.album), toSection: .albums)
+            snapshot.appendItems(albumList.albums.prefix(stripLimit).map(Item.album), toSection: .albums)
         }
         if !tags.isEmpty {
             snapshot.appendSections([.tags])
@@ -304,11 +314,11 @@ final class HomeViewController: UIViewController {
         // Favorites, albums, tags, and the media cover are independent best-effort
         // fetches; any can fail (or be empty) without affecting the always-present buttons.
         async let favoritesResult = client.favorites()
-        async let albumsResult = client.listAlbums()
+        async let albumsResult: Void = albumList.refresh(using: client)
         async let tagsResult = client.tagPreviews()
         async let mediaCoverResult = fetchMediaCoverTiles()
         favorites = (try? await favoritesResult) ?? favorites
-        albums = (try? await albumsResult) ?? albums
+        try? await albumsResult
         tags = (try? await tagsResult) ?? tags
         mediaCoverTiles = await mediaCoverResult
         refreshControl.endRefreshing()
@@ -317,6 +327,11 @@ final class HomeViewController: UIViewController {
     }
 
     @objc private func pullToRefresh() { Task { await load() } }
+
+    private func reloadAlbums() async {
+        try? await albumList.refresh(using: client)
+        applySnapshot()
+    }
 
     /// Up to 4 cover tiles for the current media folder (empty if none is set).
     private func fetchMediaCoverTiles() async -> [CoverTile] {
@@ -388,6 +403,14 @@ extension HomeViewController: UICollectionViewDelegate {
             navigator?.openAlbum(album)
         case .tag(let preview):
             navigator?.openTag(id: preview.tag.id, name: preview.tag.name)
+        }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        guard case .album(let album) = dataSource.itemIdentifier(for: indexPath) else { return nil }
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            return UIMenu(children: AlbumEditor.menuElements(forAlbum: album.name, client: self.client, presenter: self))
         }
     }
 }
