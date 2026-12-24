@@ -20,19 +20,19 @@ nonisolated enum GalleryGridZoom: Int, CaseIterable, Identifiable, Codable, Send
 
     var id: Int { rawValue }
 
-    /// Multiplier on the size class's base `minGridCellSize`, so the column count
-    /// stays responsive across iPhone/iPad while honoring the chosen density. The
-    /// gaps are tuned so each step changes the phone column count by ~1 (≈6→5→4→3→
-    /// 2→1) instead of skipping levels.
-    var cellSizeMultiplier: CGFloat {
+    /// The highest zoom always fills the row, even in a wide or resized window.
+    /// Other levels scale the minimum tile width for the current size class.
+    func columnCount(usableWidth: CGFloat, baseCellSize: CGFloat, spacing: CGFloat) -> Int {
+        let multiplier: CGFloat
         switch self {
-        case .xsmall: 0.6
-        case .small: 0.72
-        case .regular: 0.88
-        case .medium: 1.0
-        case .large: 1.45
-        case .single: 3.0
+        case .xsmall: multiplier = 0.6
+        case .small: multiplier = 0.72
+        case .regular: multiplier = 0.88
+        case .medium: multiplier = 1.0
+        case .large: multiplier = 1.45
+        case .single: return 1
         }
+        return max(1, Int((usableWidth + spacing) / (baseCellSize * multiplier + spacing)))
     }
 
     /// Tile corner radius, scaled to the cell size for a native-Photos feel:

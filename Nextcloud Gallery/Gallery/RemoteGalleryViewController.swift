@@ -135,7 +135,7 @@ final class RemoteGalleryViewController: UIViewController {
     private func makeLayout() -> UICollectionViewLayout {
         let metrics = LayoutMetrics(traits: traitCollection)
         return GalleryGridLayout.make(
-            minItemWidth: metrics.minGridCellSize * browseTab.zoom.cellSizeMultiplier,
+            zoom: browseTab.zoom, baseCellSize: metrics.minGridCellSize,
             spacing: tileSpacing, sectionInset: tileSpacing
         )
     }

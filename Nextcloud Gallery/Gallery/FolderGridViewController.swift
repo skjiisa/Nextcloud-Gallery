@@ -131,7 +131,7 @@ final class FolderGridViewController: UIViewController {
     private func makeLayout() -> UICollectionViewLayout {
         let metrics = LayoutMetrics(traits: traitCollection)
         return GalleryGridLayout.make(
-            minItemWidth: metrics.minGridCellSize * browseTab.zoom.cellSizeMultiplier,
+            zoom: browseTab.zoom, baseCellSize: metrics.minGridCellSize,
             spacing: metrics.gridSpacing, sectionInset: metrics.contentPadding
         )
     }

@@ -11,14 +11,13 @@
 import UIKit
 
 enum GalleryGridLayout {
-    /// A compositional layout of square tiles that fit as many `minItemWidth`-wide
-    /// columns as the width allows, with `spacing` between tiles and `sectionInset`
-    /// around the content.
-    static func make(minItemWidth: CGFloat, spacing: CGFloat, sectionInset: CGFloat) -> UICollectionViewLayout {
+    static func make(
+        zoom: GalleryGridZoom, baseCellSize: CGFloat, spacing: CGFloat, sectionInset: CGFloat
+    ) -> UICollectionViewLayout {
         UICollectionViewCompositionalLayout { _, environment in
             let available = environment.container.effectiveContentSize.width
             let usable = max(0, available - sectionInset * 2)
-            let columns = max(1, Int((usable + spacing) / (minItemWidth + spacing)))
+            let columns = zoom.columnCount(usableWidth: usable, baseCellSize: baseCellSize, spacing: spacing)
 
             // Each tile is 1/columns of the row width; a square group is that same
             // fraction tall, so tiles come out (near-)square. Small inter-tile
