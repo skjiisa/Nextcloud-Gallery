@@ -75,6 +75,9 @@ private nonisolated enum SessionConfiguration {
     static let groupIdentifier = NextcloudConfig.groupIdentifier
 
     static func configure() {
-        NextcloudKit.shared.setup(groupIdentifier: groupIdentifier, delegate: nil)
+        // Protocol caching is process-wide and preview URLs can be identical
+        // across accounts. Only use our login-scoped image stores.
+        NextcloudKit.shared.setup(groupIdentifier: groupIdentifier, delegate: nil,
+                                  memoryCapacity: 0, diskCapacity: 0, removeAllCachedResponses: true)
     }
 }

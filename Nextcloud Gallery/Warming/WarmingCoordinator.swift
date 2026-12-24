@@ -68,7 +68,7 @@ final class WarmingCoordinator {
 
     /// Starts (or resumes) warming if conditions allow. Idempotent.
     func start() {
-        guard crawlTask == nil, monitor.isWiFi else { return }
+        guard client.isValid, crawlTask == nil, monitor.isWiFi else { return }
         state = .warming
         crawlTask = Task { await runCrawl() }
     }
@@ -111,10 +111,11 @@ final class WarmingCoordinator {
             }
         }
 
+        // A paused run may finish after its replacement started. Keep the
+        // replacement's cancellation handle available for sign-out.
+        guard !Task.isCancelled else { return }
         crawlTask = nil
-        if !Task.isCancelled {
-            state = .idle
-        }
+        state = .idle
     }
 
     /// Lists folders breadth-first, favoring the prioritized subtree, recording each
@@ -122,7 +123,7 @@ final class WarmingCoordinator {
     /// in ``thumbnailWorker()`` so discovery never blocks on image transfers.
     private func discoveryWorker() async {
         defer { activeDiscoveryWorkers -= 1 }
-        while !Task.isCancelled {
+        while client.isValid && !Task.isCancelled {
             guard monitor.isWiFi else { return }
             // Read the live priority bias each claim, so workers converge on the
             // folder the user just navigated into within one listing.
@@ -151,7 +152,7 @@ final class WarmingCoordinator {
     /// the prioritized subtree. Keeps running (with a short back-off) while
     /// discovery is still finding folders, then drains the backlog and exits.
     private func thumbnailWorker() async {
-        while !Task.isCancelled {
+        while client.isValid && !Task.isCancelled {
             guard monitor.isWiFi else { return }
             guard let folder = try? await cacheStore.claimNextNeedingThumbnails(under: priorityRoot, account: account) else {
                 if activeDiscoveryWorkers == 0 { return } // discovery done, backlog drained

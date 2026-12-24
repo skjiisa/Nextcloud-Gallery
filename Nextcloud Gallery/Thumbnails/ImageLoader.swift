@@ -12,8 +12,6 @@ import UIKit
 
 @MainActor
 final class ImageLoader {
-    static let shared = ImageLoader()
-
     /// In-memory cache of decoded thumbnails, keyed by ``ThumbKey/id``. Sized
     /// generously; UIKit purges it under memory pressure.
     private let cache: NSCache<NSString, UIImage> = {
@@ -27,7 +25,7 @@ final class ImageLoader {
     /// cells own their own load task in ``ThumbnailImageView``, not these.
     private var prefetchTasks: [String: Task<Void, Never>] = [:]
 
-    private init() {}
+    nonisolated init() {}
 
     /// A decoded thumbnail already in memory, if any (no disk/network).
     func cachedImage(for key: ThumbKey) -> UIImage? {
@@ -47,6 +45,7 @@ final class ImageLoader {
         priority: ThumbnailPriority = .visible
     ) async -> UIImage? {
         let key = ThumbKey(ocId: ocId, etag: etag, pixels: pixels)
+        guard client.isValid else { return nil }
         if let image = cache.object(forKey: key.id as NSString) { return image }
 
         guard let url = try? await store.load(
@@ -58,7 +57,7 @@ final class ImageLoader {
         let output = await Task.detached(priority: priority == .visible ? .userInitiated : .utility) {
             ImageDownsampler.downsample(url: url, maxPixels: maxPixels)
         }.value
-        guard let output, !Task.isCancelled else { return nil }
+        guard client.isValid, let output, !Task.isCancelled else { return nil }
 
         let image = UIImage(cgImage: output.cgImage)
         cache.setObject(image, forKey: key.id as NSString)

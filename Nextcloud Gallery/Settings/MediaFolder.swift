@@ -19,6 +19,12 @@ enum MediaFolder {
         UserDefaults.standard.string(forKey: key(account))
     }
 
+    /// Signing out replaces every window. Avoid triggering a media-cover
+    /// refresh in the outgoing gallery.
+    static func discard(account: String) {
+        UserDefaults.standard.removeObject(forKey: key(account))
+    }
+
     /// Sets (or clears, with nil) the media folder for `account` and notifies observers.
     static func setPath(_ path: String?, account: String) {
         if let path {

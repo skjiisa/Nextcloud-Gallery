@@ -26,31 +26,31 @@ final class PhotoLoader {
         if image == nil,
            let url = await environment.thumbnailStore.cachedURL(
                 ocId: photo.ocId, etag: photo.etag, pixels: NextcloudConfig.gridThumbnailPixels) {
-            await setImage(from: url, maxPixels: NextcloudConfig.gridThumbnailPixels)
+            await setImage(from: url, client: client, maxPixels: NextcloudConfig.gridThumbnailPixels)
         }
-        if Task.isCancelled { return }
+        guard client.isValid, !Task.isCancelled else { return }
 
         // Stage 2: a larger preview (fast, server-rendered).
         if let url = try? await environment.thumbnailStore.load(
             ocId: photo.ocId, fileId: photo.fileId, etag: photo.etag,
             pixels: NextcloudConfig.viewerPreviewPixels, client: client) {
-            await setImage(from: url, maxPixels: NextcloudConfig.viewerPreviewPixels)
+            await setImage(from: url, client: client, maxPixels: NextcloudConfig.viewerPreviewPixels)
         }
-        if Task.isCancelled { return }
+        guard client.isValid, !Task.isCancelled else { return }
 
         // Stage 3: the original file for crisp zooming.
         if let url = try? await environment.fullImageStore.load(
             ocId: photo.ocId, etag: photo.etag, fileName: photo.fileName,
             serverPath: photo.serverPath, client: client) {
-            await setImage(from: url, maxPixels: fullImageMaxPixels)
+            await setImage(from: url, client: client, maxPixels: fullImageMaxPixels)
         }
     }
 
-    private func setImage(from url: URL, maxPixels: Int) async {
+    private func setImage(from url: URL, client: NextcloudClient, maxPixels: Int) async {
         let output = await Task.detached(priority: .userInitiated) {
             ImageDownsampler.downsample(url: url, maxPixels: maxPixels)
         }.value
-        guard let output, !Task.isCancelled else { return }
+        guard client.isValid, let output, !Task.isCancelled else { return }
         image = UIImage(cgImage: output.cgImage)
     }
 }

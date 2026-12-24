@@ -329,7 +329,7 @@ final class PhotoViewerController: UIViewController {
     private func cacheLockedThumbnail(for photo: PhotoItem, lock: ZoomLock) {
         let pixels = lock.thumbnailPixels
         guard pixels != NextcloudConfig.gridThumbnailPixels, let client = environment.client else { return }
-        ImageLoader.shared.prefetch(
+        environment.thumbnailStore.imageLoader.prefetch(
             ocId: photo.id, fileId: photo.fileId, etag: photo.etag,
             pixels: pixels, store: environment.thumbnailStore, client: client
         )
@@ -340,7 +340,7 @@ final class PhotoViewerController: UIViewController {
     private func evictLockedThumbnail(for photo: PhotoItem, lock: ZoomLock) {
         let pixels = lock.thumbnailPixels
         guard pixels != NextcloudConfig.gridThumbnailPixels else { return }
-        ImageLoader.shared.evict(ocId: photo.id, etag: photo.etag, pixels: pixels)
+        environment.thumbnailStore.imageLoader.evict(ocId: photo.id, etag: photo.etag, pixels: pixels)
         let store = environment.thumbnailStore
         Task { await store.remove(ocId: photo.id, etag: photo.etag, pixels: pixels) }
     }

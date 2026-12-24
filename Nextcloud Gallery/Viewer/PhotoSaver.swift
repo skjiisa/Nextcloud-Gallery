@@ -25,7 +25,7 @@ final class PhotoSaver {
     private(set) var status: Status = .idle
 
     func save(photo: PhotoItem, client: NextcloudClient?, store: FullImageStore) async {
-        guard let client else { return }
+        guard let client, client.isValid else { return }
 
         let authorization = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard authorization == .authorized || authorization == .limited else {
@@ -39,6 +39,7 @@ final class PhotoSaver {
                 ocId: photo.ocId, etag: photo.etag, fileName: photo.fileName,
                 serverPath: photo.serverPath, client: client
             )
+            guard client.isValid else { return }
             let fileName = photo.fileName
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()

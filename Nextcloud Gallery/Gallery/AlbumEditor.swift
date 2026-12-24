@@ -72,13 +72,13 @@ enum AlbumEditor {
     nonisolated static let didChange = Notification.Name("app.lyons.Nextcloud-Gallery.AlbumDidChange")
     private nonisolated static let changeKey = "change"
 
-    static func post(_ change: AlbumChange) {
-        NotificationCenter.default.post(name: didChange, object: nil, userInfo: [changeKey: change])
+    static func post(_ change: AlbumChange, client: NextcloudClient) {
+        NotificationCenter.default.post(name: didChange, object: client, userInfo: [changeKey: change])
     }
 
     /// Observes album changes on the main queue. Keep the token and remove it in deinit.
-    static func observe(_ handler: @escaping @MainActor (AlbumChange) -> Void) -> NSObjectProtocol {
-        NotificationCenter.default.addObserver(forName: didChange, object: nil, queue: .main) { note in
+    static func observe(client: NextcloudClient, _ handler: @escaping @MainActor (AlbumChange) -> Void) -> NSObjectProtocol {
+        NotificationCenter.default.addObserver(forName: didChange, object: client, queue: .main) { note in
             guard let change = note.userInfo?[changeKey] as? AlbumChange else { return }
             MainActor.assumeIsolated { handler(change) }
         }
@@ -116,7 +116,7 @@ enum AlbumEditor {
             Task {
                 do {
                     try await client.renameAlbum(named: name, to: newName)
-                    post(.renamed(from: name, to: newName))
+                    post(.renamed(from: name, to: newName), client: client)
                 } catch {
                     if let presenter { presentError(error, title: "Couldn't Rename Album", from: presenter) }
                 }
@@ -137,7 +137,7 @@ enum AlbumEditor {
             Task {
                 do {
                     try await client.deleteAlbum(named: name)
-                    post(.deleted(album: name))
+                    post(.deleted(album: name), client: client)
                 } catch {
                     if let presenter { presentError(error, title: "Couldn't Delete Album", from: presenter) }
                 }

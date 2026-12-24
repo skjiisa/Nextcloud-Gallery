@@ -13,7 +13,7 @@ import SafariServices
 #endif
 
 final class LoginViewController: UIViewController {
-    private let environment: AppEnvironment
+    private let sessions: SessionController
     private let controller = LoginFlowController()
     private var observation: ObservationToken?
 
@@ -45,8 +45,8 @@ final class LoginViewController: UIViewController {
     private let contentStack = UIStackView()
     private var contentWidthConstraint: NSLayoutConstraint?
 
-    init(environment: AppEnvironment) {
-        self.environment = environment
+    init(sessions: SessionController) {
+        self.sessions = sessions
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -59,11 +59,16 @@ final class LoginViewController: UIViewController {
         buildUI()
 
         controller.onComplete = { [weak self] credentials in
-            self?.environment.completeLogin(credentials)
+            self?.sessions.completeLogin(credentials)
         }
 
         // Re-render the whole screen whenever the flow's observable state changes.
         observation = observeChanges { [weak self] in self?.render() }
+    }
+
+    func cancelLogin() {
+        controller.onComplete = nil
+        controller.cancel()
     }
 
     // MARK: - UI construction

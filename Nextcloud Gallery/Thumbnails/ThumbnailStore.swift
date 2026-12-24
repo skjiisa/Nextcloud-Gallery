@@ -17,7 +17,13 @@ import Foundation
 /// An `actor` because it touches disk + network and is called from background
 /// pipelines as well as the main actor.
 actor ThumbnailStore {
-    private let location = ThumbnailCacheLocation()
+    nonisolated let imageLoader = ImageLoader()
+    private let location: ThumbnailCacheLocation
+
+    init(directory: URL) {
+        location = ThumbnailCacheLocation(directory: directory)
+    }
+
     private let gate = ThumbnailDownloadGate(limit: NextcloudConfig.maxConcurrentThumbnailDownloads)
 
     /// A coalesced download and how many callers are still awaiting it. When the last
@@ -80,7 +86,9 @@ actor ThumbnailStore {
             throw error
         }
         do {
+            try Task.checkCancellation()
             let data = try await client.downloadPreview(fileId: fileId, etag: etag, pixels: pixels, queue: queue)
+            try Task.checkCancellation()
             try location.write(data, to: url)
             await gate.release()
             finish(key.id)

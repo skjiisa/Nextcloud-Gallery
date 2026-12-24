@@ -98,7 +98,7 @@ final class HomeViewController: UIViewController {
         applySnapshot()   // show the browser buttons immediately
 
         // Any album edit (here or elsewhere) can change the strip's names/counts/covers.
-        albumObserver = AlbumEditor.observe { [weak self] change in
+        albumObserver = AlbumEditor.observe(client: client) { [weak self] change in
             guard let self else { return }
             self.albumList.apply(change)
             self.applySnapshot()

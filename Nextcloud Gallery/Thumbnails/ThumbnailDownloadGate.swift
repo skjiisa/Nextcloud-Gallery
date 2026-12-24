@@ -11,7 +11,7 @@ import Foundation
 /// How urgently a thumbnail is needed, used to order downloads through
 /// ``ThumbnailDownloadGate``. On-screen cells request `.visible`; the grid
 /// prefetcher and the warming crawler request `.prefetch`.
-enum ThumbnailPriority {
+nonisolated enum ThumbnailPriority {
     case visible
     case prefetch
 }
