@@ -121,7 +121,7 @@ final class AlbumPickerViewController: UITableViewController {
             do {
                 try await client.addToAlbum(named: album.name, photoServerPath: photo.serverPath, fileName: photo.fileName)
                 AlbumEditor.post(.contentsChanged(album: album.name))
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.success()
                 dismiss(animated: true)
             } catch {
                 busy = false
@@ -155,7 +155,7 @@ final class AlbumPickerViewController: UITableViewController {
                 defer { AlbumEditor.post(.created(album)) }
                 try await client.addToAlbum(named: name, photoServerPath: photo.serverPath, fileName: photo.fileName)
                 album = Album(name: name, photoCount: 1, coverFileId: photo.fileId)
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.success()
                 dismiss(animated: true)
             } catch {
                 busy = false
