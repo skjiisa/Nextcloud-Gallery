@@ -12,10 +12,55 @@ import UIKit
 
 /// A successful edit to the account's albums, broadcast on ``AlbumEditor/didChange``.
 nonisolated enum AlbumChange: Sendable {
-    /// An album was created or had photos added/removed.
+    case created(Album)
     case contentsChanged(album: String)
     case renamed(from: String, to: String)
     case deleted(album: String)
+}
+
+/// Each album list applies confirmed edits immediately, then reconciles with the
+/// server. A fetch started before an edit must never restore the old tiles.
+@MainActor
+final class AlbumList {
+    private(set) var albums: [Album] = []
+    private var revision = 0
+
+    func apply(_ change: AlbumChange) {
+        revision += 1
+        switch change {
+        case .created(let album):
+            // A manual refresh may already have seen the empty collection.
+            albums.removeAll { $0.name == album.name }
+            albums.append(album)
+        case .renamed(let from, let to):
+            guard let index = albums.firstIndex(where: { $0.name == from }) else { return }
+            // A stale list can still contain a previously deleted destination.
+            if albums.contains(where: { $0.name == to }) {
+                albums.remove(at: index)
+                return
+            }
+            let old = albums[index]
+            albums[index] = Album(name: to, photoCount: old.photoCount, coverFileId: old.coverFileId)
+        case .deleted(let name):
+            albums.removeAll { $0.name == name }
+        case .contentsChanged:
+            // Only the server knows the new count and cover (e.g. a duplicate add).
+            break
+        }
+    }
+
+    func refresh(using client: NextcloudClient) async throws {
+        revision += 1
+        let request = revision
+        do {
+            let fresh = try await client.listAlbums()
+            guard request == revision else { return }
+            albums = fresh
+        } catch {
+            guard request == revision else { return }
+            throw error
+        }
+    }
 }
 
 @MainActor

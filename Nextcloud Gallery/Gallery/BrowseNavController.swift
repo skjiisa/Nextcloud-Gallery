@@ -437,7 +437,7 @@ final class BrowseNavController: UIViewController {
                 navController.popToViewController(stack[index], animated: view.window != nil)
             }
             updateBarState()
-        case .contentsChanged:
+        case .created, .contentsChanged:
             break
         }
     }

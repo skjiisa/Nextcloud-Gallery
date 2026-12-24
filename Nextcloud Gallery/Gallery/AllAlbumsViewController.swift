@@ -19,7 +19,7 @@ final class AllAlbumsViewController: UIViewController {
     private let statusView = GridStatusView()
     private let refreshControl = UIRefreshControl()
 
-    private var albums: [Album] = []
+    private let albumList = AlbumList()
     private var isLoading = false
     private var errorMessage: String?
     private var didInitialLoad = false
@@ -48,8 +48,11 @@ final class AllAlbumsViewController: UIViewController {
         setUpCollectionView()
         setUpStatusView()
         configureDataSource()
-        albumObserver = AlbumEditor.observe { [weak self] _ in
-            Task { await self?.load() }
+        albumObserver = AlbumEditor.observe { [weak self] change in
+            guard let self else { return }
+            self.albumList.apply(change)
+            self.applySnapshot()
+            Task { await self.load() }
         }
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
             self.collectionView.setCollectionViewLayout(self.makeLayout(), animated: false)
@@ -122,17 +125,22 @@ final class AllAlbumsViewController: UIViewController {
         updateStatus()
         defer { isLoading = false; refreshControl.endRefreshing(); updateStatus() }
         do {
-            albums = try await client.listAlbums()
-            var snapshot = NSDiffableDataSourceSnapshot<Int, Album>()
-            snapshot.appendSections([0])
-            snapshot.appendItems(albums, toSection: 0)
-            await dataSource.apply(snapshot, animatingDifferences: true)
+            try await albumList.refresh(using: client)
+            applySnapshot()
         } catch {
             errorMessage = (error as? GalleryError)?.userMessage ?? error.localizedDescription
         }
     }
 
+    private func applySnapshot() {
+        var snapshot = NSDiffableDataSourceSnapshot<Int, Album>()
+        snapshot.appendSections([0])
+        snapshot.appendItems(albumList.albums, toSection: 0)
+        dataSource.apply(snapshot, animatingDifferences: true)
+    }
+
     private func updateStatus() {
+        let albums = albumList.albums
         if isLoading && albums.isEmpty {
             statusView.showLoading()
         } else if let errorMessage, albums.isEmpty {

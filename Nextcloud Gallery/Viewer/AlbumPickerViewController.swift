@@ -150,9 +150,11 @@ final class AlbumPickerViewController: UITableViewController {
         Task {
             do {
                 try await client.createAlbum(named: name)
-                AlbumEditor.post(.contentsChanged(album: name))
+                // Publish one result, including the empty album if the COPY fails.
+                var album = Album(name: name, photoCount: 0, coverFileId: nil)
+                defer { AlbumEditor.post(.created(album)) }
                 try await client.addToAlbum(named: name, photoServerPath: photo.serverPath, fileName: photo.fileName)
-                AlbumEditor.post(.contentsChanged(album: name))
+                album = Album(name: name, photoCount: 1, coverFileId: photo.fileId)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 dismiss(animated: true)
             } catch {

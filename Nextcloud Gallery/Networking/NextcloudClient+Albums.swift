@@ -33,8 +33,10 @@ extension NextcloudClient {
         let albums: [NKPhotoAlbum] = try await nkResult {
             NextcloudKit.shared.fetchAllAlbums(for: account, completion: $0)
         }
-        return albums.map {
-            Album(name: $0.name, photoCount: $0.itemCount ?? 0, coverFileId: $0.lastPhotoId.flatMap { $0.isEmpty ? nil : $0 })
+        return albums.map { album in
+            // Photos can return -1 as the last photo of an empty album.
+            let cover = album.lastPhotoId.flatMap { $0.isEmpty || $0 == "-1" ? nil : $0 }
+            return Album(name: album.name, photoCount: album.itemCount ?? 0, coverFileId: cover)
         }
     }
 
