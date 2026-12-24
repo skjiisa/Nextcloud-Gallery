@@ -30,6 +30,16 @@ nonisolated enum GalleryError: Error, Sendable, Equatable {
 }
 
 extension GalleryError {
+    /// Login has no existing account to reconnect, and a missing endpoint isn't a missing photo.
+    static func loginMessage(for error: Error) -> String {
+        guard let error = error as? GalleryError else { return loginFailed.userMessage }
+        switch error {
+        case .notAuthorized: return "The server rejected this sign-in. Please try again."
+        case .network(404, _): return "Couldn't find Nextcloud. Check the server address and try again."
+        default: return error.userMessage
+        }
+    }
+
     /// A short, user-facing message.
     var userMessage: String {
         switch self {

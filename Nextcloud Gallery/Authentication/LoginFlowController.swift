@@ -35,6 +35,7 @@ final class LoginFlowController {
     /// Called with the resolved credentials once login completes.
     var onComplete: ((AccountCredentials) -> Void)?
 
+    private var startID: UUID?
     private var pollTask: Task<Void, Never>?
     /// The web login URL for the in-flight flow, kept so the browser can be
     /// reopened if the user (or the system, on visionOS) closes the in-app view.
@@ -67,21 +68,25 @@ final class LoginFlowController {
             return
         }
 
+        let id = UUID()
+        startID = id
         phase = .starting
         #if !os(visionOS)
         // A fresh grant must not offer the last user's authenticated web session.
         await SFSafariViewController.DataStore.default.clearWebsiteData()
-        guard phase == .starting else { return }
+        guard startID == id else { return }
         #endif
         let begin: (login: URL, endpoint: String, token: String)
         do {
             begin = try await NextcloudClient.beginLogin(serverURL: serverURL)
         } catch {
-            phase = .failed(GalleryError.loginFailed.userMessage)
+            guard startID == id else { return }
+            phase = .failed(GalleryError.loginMessage(for: error))
             return
         }
 
-        guard phase == .starting else { return }
+        // The SDK can finish a request after Cancel or a subsequent attempt.
+        guard startID == id else { return }
         loginURL = begin.login
         browserURL = IdentifiableURL(url: begin.login)
         phase = .awaitingGrant
@@ -106,6 +111,7 @@ final class LoginFlowController {
 
     /// Cancels an in-flight flow (explicit user action).
     func cancel() {
+        startID = nil
         pollTask?.cancel()
         pollTask = nil
         browserURL = nil
@@ -119,7 +125,6 @@ final class LoginFlowController {
             let deadline = ContinuousClock.now.advanced(by: self?.pollDeadline ?? .seconds(900))
             while !Task.isCancelled {
                 if let grant = await NextcloudClient.pollLogin(token: token, endpoint: endpoint) {
-                    guard !Task.isCancelled else { return }
                     await self?.finish(grant)
                     return
                 }
@@ -143,6 +148,7 @@ final class LoginFlowController {
     }
 
     private func finish(_ grant: (server: String, loginName: String, appPassword: String)) async {
+        guard !Task.isCancelled else { return }
         phase = .finishing
         browserURL = nil
 
