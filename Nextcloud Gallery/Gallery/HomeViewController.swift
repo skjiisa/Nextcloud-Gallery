@@ -52,6 +52,7 @@ final class HomeViewController: UIViewController {
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Section, Item>!
     private let refreshControl = UIRefreshControl()
+    private let refreshNotice = RefreshNotice()
 
     private var buttons: [HomeButton] = []
     private var favorites: [GridItemSnapshot] = []
@@ -61,6 +62,7 @@ final class HomeViewController: UIViewController {
     /// cover; all of them feed the Browse button's 2x2 folder composite.
     private var mediaCoverTiles: [CoverTile] = []
     private var didInitialLoad = false
+    private var isLoading = false
     private var mediaObserver: NSObjectProtocol?
     private var albumObserver: NSObjectProtocol?
 
@@ -147,13 +149,15 @@ final class HomeViewController: UIViewController {
 
     private func setUpCollectionView() {
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
         collectionView.delegate = self
         refreshControl.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         collectionView.refreshControl = refreshControl
         view.addSubview(collectionView)
+        refreshNotice.install(above: collectionView, in: view) { [weak self] in
+            Task { await self?.load() }
+        }
     }
 
     private func makeLayout() -> UICollectionViewLayout {
@@ -311,17 +315,29 @@ final class HomeViewController: UIViewController {
     }
 
     private func load() async {
-        // Favorites, albums, tags, and the media cover are independent best-effort
-        // fetches; any can fail (or be empty) without affecting the always-present buttons.
+        guard !isLoading else { return }
+        isLoading = true
+        refreshNotice.show(nil, loading: true)
+        defer {
+            isLoading = false
+            refreshControl.endRefreshing()
+        }
+        // Keep each strip's existing content if its request fails. Some servers
+        // don't offer albums or tags, so don't warn just because those are absent.
         async let favoritesResult = client.favorites()
         async let albumsResult: Void = albumList.refresh(using: client)
         async let tagsResult = client.tagPreviews()
         async let mediaCoverResult = fetchMediaCoverTiles()
-        favorites = (try? await favoritesResult) ?? favorites
+        var failure: String?
+        do {
+            favorites = try await favoritesResult
+        } catch {
+            failure = (error as? GalleryError)?.userMessage ?? "Couldn't refresh Home."
+        }
         try? await albumsResult
         tags = (try? await tagsResult) ?? tags
-        mediaCoverTiles = await mediaCoverResult
-        refreshControl.endRefreshing()
+        mediaCoverTiles = await mediaCoverResult ?? mediaCoverTiles
+        refreshNotice.show(failure)
         applySnapshot()
         reconfigureButtons()   // surface the media covers on their buttons
     }
@@ -334,13 +350,13 @@ final class HomeViewController: UIViewController {
     }
 
     /// Up to 4 cover tiles for the current media folder (empty if none is set).
-    private func fetchMediaCoverTiles() async -> [CoverTile] {
+    private func fetchMediaCoverTiles() async -> [CoverTile]? {
         guard let media = MediaFolder.path(account: account) else { return [] }
-        return (try? await client.folderCoverTiles(path: media, limit: 4)) ?? []
+        return try? await client.folderCoverTiles(path: media, limit: 4)
     }
 
     private func refreshMediaCover() async {
-        mediaCoverTiles = await fetchMediaCoverTiles()
+        mediaCoverTiles = await fetchMediaCoverTiles() ?? []
         reconfigureButtons()
     }
 

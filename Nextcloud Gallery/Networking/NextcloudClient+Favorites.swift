@@ -23,7 +23,7 @@ extension NextcloudClient {
         )
         guard result.error == .success else { throw GalleryError(result.error) }
         let account = credentials.account
-        let files = (result.files ?? [])
+        let files = try Self.checkedListing(result.files, response: result.responseData)
             .filter { $0.directory || ($0.hasPreview && $0.classFile == NKTypeClassFile.image.rawValue) }
             .sorted { a, b in
                 if a.directory != b.directory { return a.directory }   // folders first
@@ -60,7 +60,7 @@ extension NextcloudClient {
             options: NKRequestOptions(queue: .main)
         )
         guard result.error == .success else { throw GalleryError(result.error) }
-        return Set((result.files ?? [])
+        return Set(try Self.checkedListing(result.files, response: result.responseData)
             .filter { !$0.directory && $0.classFile == NKTypeClassFile.image.rawValue }
             .map(\.ocId))
     }

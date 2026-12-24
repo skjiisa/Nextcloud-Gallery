@@ -18,6 +18,7 @@ final class AllTagsViewController: UIViewController {
     private var dataSource: UICollectionViewDiffableDataSource<Int, TagPreview>!
     private let statusView = GridStatusView()
     private let refreshControl = UIRefreshControl()
+    private let refreshNotice = RefreshNotice()
 
     private var tags: [TagPreview] = []
     private var isLoading = false
@@ -77,13 +78,15 @@ final class AllTagsViewController: UIViewController {
 
     private func setUpCollectionView() {
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
         collectionView.delegate = self
         refreshControl.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         collectionView.refreshControl = refreshControl
         view.addSubview(collectionView)
+        refreshNotice.install(above: collectionView, in: view) { [weak self] in
+            Task { await self?.load() }
+        }
     }
 
     private func setUpStatusView() {
@@ -110,6 +113,7 @@ final class AllTagsViewController: UIViewController {
     }
 
     private func load() async {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         updateStatus()
@@ -126,6 +130,7 @@ final class AllTagsViewController: UIViewController {
     }
 
     private func updateStatus() {
+        refreshNotice.show(tags.isEmpty ? nil : errorMessage, loading: isLoading)
         if isLoading && tags.isEmpty {
             statusView.showLoading()
         } else if let errorMessage, tags.isEmpty {

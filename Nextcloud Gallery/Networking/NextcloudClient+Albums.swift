@@ -233,8 +233,7 @@ extension NextcloudClient {
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw GalleryError.noData }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401 || http.statusCode == 403 { throw GalleryError.notAuthorized }
-            throw GalleryError.network(code: http.statusCode, description: "WebDAV \(method) failed")
+            throw GalleryError(NKError(errorCode: http.statusCode))
         }
         return data
     }
