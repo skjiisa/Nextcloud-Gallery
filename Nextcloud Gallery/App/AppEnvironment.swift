@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import NextcloudKit
 import SwiftData
 import Observation
 
@@ -32,6 +33,8 @@ final class AppEnvironment {
     var isSignedIn: Bool { credentials != nil }
 
     init() {
+        // The default logger writes account identifiers and request URLs to disk and the console.
+        NextcloudKit.configureLogger(logLevel: .disabled)
         NextcloudConfig.configure()
         let container = CacheSchema.makeContainer()
         modelContainer = container

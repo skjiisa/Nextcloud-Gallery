@@ -31,7 +31,7 @@ final class SettingsViewController: UITableViewController {
     // MARK: - Table
 
     private enum Section: Int, CaseIterable {
-        case media, newTab, clearCache, signOut
+        case media, newTab, privacy, clearCache, signOut
     }
 
     private var account: String? { environment.credentials?.account }
@@ -52,7 +52,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .media: return hasMediaFolder ? 2 : 1
         case .newTab: return NewTabDestination.allCases.count
-        case .clearCache, .signOut: return 1
+        case .privacy, .clearCache, .signOut: return 1
         }
     }
 
@@ -60,7 +60,7 @@ final class SettingsViewController: UITableViewController {
         switch Section(rawValue: section)! {
         case .media: return "Media"
         case .newTab: return "New Tab Opens To"
-        case .clearCache, .signOut: return nil
+        case .privacy, .clearCache, .signOut: return nil
         }
     }
 
@@ -87,6 +87,11 @@ final class SettingsViewController: UITableViewController {
             content.image = UIImage(systemName: destination.symbol)
             cell.accessoryType = destination == NewTabDestination.preference ? .checkmark : .none
             cell.selectionStyle = .default
+        case .privacy:
+            content.text = "Privacy Policy"
+            content.image = UIImage(systemName: "hand.raised")
+            cell.accessoryType = .disclosureIndicator
+            cell.accessibilityTraits.insert(.button)
         case .clearCache:
             content.text = "Clear Local Cache"
             content.image = UIImage(systemName: "trash")
@@ -117,7 +122,7 @@ final class SettingsViewController: UITableViewController {
             return "“Current Location” opens new tabs with a copy of your current navigation, so you can still go back."
         case .clearCache:
             return "Deletes the cached folder structure, thumbnails, and downloaded photos from this device. You'll stay signed in, and your library re-downloads as you browse."
-        case .signOut:
+        case .privacy, .signOut:
             return nil
         }
     }
@@ -131,6 +136,8 @@ final class SettingsViewController: UITableViewController {
         case .newTab:
             NewTabDestination.preference = NewTabDestination.allCases[indexPath.row]
             tableView.reloadSections(IndexSet(integer: indexPath.section), with: .none)
+        case .privacy:
+            navigationController?.pushViewController(PrivacyPolicyViewController(), animated: true)
         case .clearCache:
             confirmClearCache()
         case .signOut:
