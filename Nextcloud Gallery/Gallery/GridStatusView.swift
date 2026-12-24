@@ -91,3 +91,56 @@ final class GridStatusView: UIView {
 
     @objc private func retryTapped() { onRetry?() }
 }
+
+/// A failed refresh shouldn't cover the photos or Home buttons that still work.
+/// Keep the grid edge-to-edge until there's a message, then make room above it.
+final class RefreshNotice {
+    private let button = UIButton(configuration: .tinted())
+    private var fullHeight: NSLayoutConstraint!
+    private var belowNotice: NSLayoutConstraint!
+
+    func install(above grid: UICollectionView, in view: UIView, retry: @escaping () -> Void) {
+        button.isHidden = true
+        button.configuration?.titleAlignment = .center
+        button.configuration?.subtitleLineBreakMode = .byWordWrapping
+        button.addAction(UIAction { _ in retry() }, for: .touchUpInside)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(button)
+
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        fullHeight = grid.topAnchor.constraint(equalTo: view.topAnchor)
+        belowNotice = grid.topAnchor.constraint(equalTo: button.bottomAnchor, constant: 8)
+        NSLayoutConstraint.activate([
+            button.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
+            button.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            button.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+            fullHeight,
+            grid.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            grid.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            grid.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+    }
+
+    func show(_ message: String?, loading: Bool = false) {
+        if loading {
+            guard !button.isHidden else { return }
+            button.isEnabled = false
+            button.configuration?.title = "Refreshing…"
+            button.configuration?.showsActivityIndicator = true
+            return
+        }
+        guard !button.isHidden || message != nil else { return }
+        button.isEnabled = true
+        button.configuration?.title = "Retry"
+        button.configuration?.showsActivityIndicator = false
+        button.configuration?.subtitle = message
+        button.isHidden = message == nil
+        if message == nil {
+            belowNotice.isActive = false
+            fullHeight.isActive = true
+        } else {
+            fullHeight.isActive = false
+            belowNotice.isActive = true
+        }
+    }
+}

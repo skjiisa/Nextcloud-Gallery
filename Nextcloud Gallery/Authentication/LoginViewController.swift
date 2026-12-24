@@ -170,8 +170,8 @@ final class LoginViewController: UIViewController {
 
         // Sign-in button: spinner while busy, disabled with no server entered.
         signInButton.configuration?.showsActivityIndicator = controller.isBusy && !awaiting
-        signInButton.configuration?.title = (controller.isBusy && !awaiting) ? nil : "Sign In"
-        signInButton.isEnabled = !controller.serverURLString.isEmpty && !controller.isBusy
+        signInButton.configuration?.title = phase == .starting ? "Cancel" : "Sign In"
+        signInButton.isEnabled = phase == .starting || (!controller.serverURLString.isEmpty && !controller.isBusy)
         serverField.isEnabled = !controller.isBusy
         privacyButton.isEnabled = !controller.isBusy
 
@@ -232,6 +232,10 @@ final class LoginViewController: UIViewController {
     }
 
     @objc private func signInTapped() {
+        if controller.phase == .starting {
+            controller.cancel()
+            return
+        }
         view.endEditing(true)
         Task { await controller.start() }
     }
