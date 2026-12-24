@@ -10,8 +10,19 @@
 		B93E99F92FD275E70014F3BB /* NextcloudKit in Frameworks */ = {isa = PBXBuildFile; productRef = B93E99F82FD275E70014F3BB /* NextcloudKit */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		81AA2B9930102A00009EB103 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B93E99DF2FD273CE0014F3BB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B93E99E62FD273CE0014F3BB;
+			remoteInfo = "Nextcloud Gallery";
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		B93E99E72FD273CE0014F3BB /* Nextcloud Gallery.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Nextcloud Gallery.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		81AA2B9530102A00009EB103 /* Nextcloud Gallery Tests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "Nextcloud Gallery Tests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -33,6 +44,11 @@
 			path = "Nextcloud Gallery";
 			sourceTree = "<group>";
 		};
+		81AA2B9630102A00009EB103 /* Nextcloud Gallery Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = "Nextcloud Gallery Tests";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -44,6 +60,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		81AA2B9230102A00009EB103 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -51,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				B93E99E92FD273CE0014F3BB /* Nextcloud Gallery */,
+				81AA2B9630102A00009EB103 /* Nextcloud Gallery Tests */,
 				B93E99E82FD273CE0014F3BB /* Products */,
 			);
 			sourceTree = "<group>";
@@ -59,6 +83,7 @@
 			isa = PBXGroup;
 			children = (
 				B93E99E72FD273CE0014F3BB /* Nextcloud Gallery.app */,
+				81AA2B9530102A00009EB103 /* Nextcloud Gallery Tests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -89,6 +114,29 @@
 			productReference = B93E99E72FD273CE0014F3BB /* Nextcloud Gallery.app */;
 			productType = "com.apple.product-type.application";
 		};
+		81AA2B9430102A00009EB103 /* Nextcloud Gallery Tests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 81AA2B9B30102A00009EB103 /* Build configuration list for PBXNativeTarget "Nextcloud Gallery Tests" */;
+			buildPhases = (
+				81AA2B9130102A00009EB103 /* Sources */,
+				81AA2B9230102A00009EB103 /* Frameworks */,
+				81AA2B9330102A00009EB103 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				81AA2B9A30102A00009EB103 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				81AA2B9630102A00009EB103 /* Nextcloud Gallery Tests */,
+			);
+			name = "Nextcloud Gallery Tests";
+			packageProductDependencies = (
+			);
+			productName = "Nextcloud Gallery Tests";
+			productReference = 81AA2B9530102A00009EB103 /* Nextcloud Gallery Tests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -99,6 +147,10 @@
 				LastSwiftUpdateCheck = 2650;
 				LastUpgradeCheck = 2650;
 				TargetAttributes = {
+					81AA2B9430102A00009EB103 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = B93E99E62FD273CE0014F3BB;
+					};
 					B93E99E62FD273CE0014F3BB = {
 						CreatedOnToolsVersion = 26.5;
 					};
@@ -122,12 +174,20 @@
 			projectRoot = "";
 			targets = (
 				B93E99E62FD273CE0014F3BB /* Nextcloud Gallery */,
+				81AA2B9430102A00009EB103 /* Nextcloud Gallery Tests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		B93E99E52FD273CE0014F3BB /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		81AA2B9330102A00009EB103 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -144,7 +204,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		81AA2B9130102A00009EB103 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		81AA2B9A30102A00009EB103 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B93E99E62FD273CE0014F3BB /* Nextcloud Gallery */;
+			targetProxy = 81AA2B9930102A00009EB103 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B93E99F22FD273CF0014F3BB /* Debug */ = {
@@ -340,6 +415,36 @@
 			};
 			name = Release;
 		};
+		81AA2B9C30102A00009EB103 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "app.lyons.Nextcloud-GalleryTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Nextcloud Gallery.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Nextcloud Gallery";
+			};
+			name = Debug;
+		};
+		81AA2B9D30102A00009EB103 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "app.lyons.Nextcloud-GalleryTests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Nextcloud Gallery.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Nextcloud Gallery";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -357,6 +462,15 @@
 			buildConfigurations = (
 				B93E99F52FD273CF0014F3BB /* Debug */,
 				B93E99F62FD273CF0014F3BB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		81AA2B9B30102A00009EB103 /* Build configuration list for PBXNativeTarget "Nextcloud Gallery Tests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				81AA2B9C30102A00009EB103 /* Debug */,
+				81AA2B9D30102A00009EB103 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

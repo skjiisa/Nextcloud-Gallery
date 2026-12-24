@@ -50,10 +50,14 @@ final class AlbumList {
     }
 
     func refresh(using client: NextcloudClient) async throws {
+        try await refresh(fetch: client.listAlbums)
+    }
+
+    func refresh(fetch: () async throws -> [Album]) async throws {
         revision += 1
         let request = revision
         do {
-            let fresh = try await client.listAlbums()
+            let fresh = try await fetch()
             guard request == revision else { return }
             albums = fresh
         } catch {
