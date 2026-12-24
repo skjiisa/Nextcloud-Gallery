@@ -64,14 +64,16 @@ extension UIImage {
 @MainActor
 final class ZoomLockStore {
     private var locks: [String: ZoomLock]
-    private static let storageKey = "photoZoomLocks.v2"
+    private let storageKey: String
+    private var isValid = true
 
     /// Posted when a photo's lock is set or cleared, so open grids can re-render that
     /// tile's framing. The `ocId` is in `userInfo["ocId"]`.
     static let didChange = Notification.Name("ZoomLockStoreDidChange")
 
-    init() {
-        if let data = UserDefaults.standard.data(forKey: Self.storageKey),
+    init(account: String) {
+        storageKey = "photoZoomLocks.v2." + account
+        if let data = UserDefaults.standard.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode([String: ZoomLock].self, from: data) {
             locks = decoded
         } else {
@@ -79,10 +81,17 @@ final class ZoomLockStore {
         }
     }
 
+    func invalidate() {
+        isValid = false
+        locks.removeAll()
+        UserDefaults.standard.removeObject(forKey: storageKey)
+    }
+
     func lock(for ocId: String) -> ZoomLock? { locks[ocId] }
     func isLocked(_ ocId: String) -> Bool { locks[ocId] != nil }
 
     func setLock(_ lock: ZoomLock, for ocId: String) {
+        guard isValid else { return }
         locks[ocId] = lock
         persist()
         notifyChange(ocId)
@@ -100,6 +109,6 @@ final class ZoomLockStore {
 
     private func persist() {
         guard let data = try? JSONEncoder().encode(locks) else { return }
-        UserDefaults.standard.set(data, forKey: Self.storageKey)
+        UserDefaults.standard.set(data, forKey: storageKey)
     }
 }

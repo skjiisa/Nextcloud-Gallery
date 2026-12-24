@@ -23,7 +23,7 @@ final class AlbumGalleryActions: RemoteGalleryActions {
     init(albumName: String, client: NextcloudClient) {
         self.albumName = albumName
         self.client = client
-        changeObserver = AlbumEditor.observe { [weak self] change in self?.handle(change) }
+        changeObserver = AlbumEditor.observe(client: client) { [weak self] change in self?.handle(change) }
     }
 
     deinit {
@@ -68,7 +68,7 @@ final class AlbumGalleryActions: RemoteGalleryActions {
                 try await client.removeFromAlbum(named: album, entryName: entryName)
                 entryNames[item.fileId] = nil
                 gallery?.removeItem(ocId: item.ocId)
-                AlbumEditor.post(.contentsChanged(album: album))
+                AlbumEditor.post(.contentsChanged(album: album), client: client)
             } catch {
                 if let gallery { AlbumEditor.presentError(error, title: "Couldn't Remove Photo", from: gallery) }
             }

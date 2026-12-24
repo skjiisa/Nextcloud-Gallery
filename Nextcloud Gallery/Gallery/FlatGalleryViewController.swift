@@ -248,7 +248,7 @@ final class FlatGalleryViewController: UIViewController {
         let base = WebDAVPath.normalized(folderPath)
         let prefix = base + "/"
         cacheObserver = NotificationCenter.default.addObserver(
-            forName: CacheChange.didChange, object: nil, queue: .main
+            forName: CacheChange.didChange, object: cacheStore, queue: .main
         ) { [weak self] note in
             let parents = CacheChange.parents(from: note)
             guard parents.contains(where: { $0 == base || $0.hasPrefix(prefix) }) else { return }
@@ -260,7 +260,7 @@ final class FlatGalleryViewController: UIViewController {
     /// crop appears/disappears without a full reload.
     private func observeLockChanges() {
         lockObserver = NotificationCenter.default.addObserver(
-            forName: ZoomLockStore.didChange, object: nil, queue: .main
+            forName: ZoomLockStore.didChange, object: environment.zoomLockStore, queue: .main
         ) { [weak self] note in
             let ocId = note.userInfo?["ocId"] as? String
             MainActor.assumeIsolated { self?.reconfigureItem(ocId: ocId) }
@@ -386,6 +386,7 @@ final class FlatGalleryViewController: UIViewController {
         do {
             let limit = NextcloudConfig.mediaSearchLimit
             let files = try await client.searchMedia(under: folderPath, limit: limit)
+            guard client.isValid else { return }
             try await cacheStore.reconcileSearchResults(under: folderPath, rootPath: client.filesRootPath, account: account, files: files, limit: limit)
             environment.warmingCoordinator?.prioritize(currentFolderPath: folderPath)
             reloadFromCache()
@@ -415,7 +416,7 @@ extension FlatGalleryViewController: UICollectionViewDelegate, UICollectionViewD
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         for indexPath in indexPaths {
             guard let item = dataSource.itemIdentifier(for: indexPath), item.hasPreview else { continue }
-            ImageLoader.shared.prefetch(ocId: item.ocId, fileId: item.fileId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels, store: thumbnailStore, client: client)
+            thumbnailStore.imageLoader.prefetch(ocId: item.ocId, fileId: item.fileId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels, store: thumbnailStore, client: client)
         }
     }
 
@@ -424,7 +425,7 @@ extension FlatGalleryViewController: UICollectionViewDelegate, UICollectionViewD
     func collectionView(_ collectionView: UICollectionView, cancelPrefetchingForItemsAt indexPaths: [IndexPath]) {
         for indexPath in indexPaths {
             guard let item = dataSource.itemIdentifier(for: indexPath), item.hasPreview else { continue }
-            ImageLoader.shared.cancelPrefetch(ocId: item.ocId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels)
+            thumbnailStore.imageLoader.cancelPrefetch(ocId: item.ocId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels)
         }
     }
 }

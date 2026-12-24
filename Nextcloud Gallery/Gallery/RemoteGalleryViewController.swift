@@ -106,7 +106,7 @@ final class RemoteGalleryViewController: UIViewController {
     /// Re-render a tile when its photo's zoom lock changes, so the locked crop tracks.
     private func observeLockChanges() {
         lockObserver = NotificationCenter.default.addObserver(
-            forName: ZoomLockStore.didChange, object: nil, queue: .main
+            forName: ZoomLockStore.didChange, object: environment.zoomLockStore, queue: .main
         ) { [weak self] note in
             let ocId = note.userInfo?["ocId"] as? String
             MainActor.assumeIsolated { self?.reconfigureItem(ocId: ocId) }
@@ -316,10 +316,10 @@ extension RemoteGalleryViewController: UICollectionViewDelegate, UICollectionVie
             guard let item = dataSource.itemIdentifier(for: indexPath) else { continue }
             if item.isDirectory {
                 for tile in item.coverTiles {
-                    ImageLoader.shared.prefetch(ocId: tile.ocId, fileId: tile.fileId, etag: tile.etag, pixels: NextcloudConfig.coverTilePixels, store: thumbnailStore, client: client)
+                    thumbnailStore.imageLoader.prefetch(ocId: tile.ocId, fileId: tile.fileId, etag: tile.etag, pixels: NextcloudConfig.coverTilePixels, store: thumbnailStore, client: client)
                 }
             } else if item.hasPreview {
-                ImageLoader.shared.prefetch(ocId: item.ocId, fileId: item.fileId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels, store: thumbnailStore, client: client)
+                thumbnailStore.imageLoader.prefetch(ocId: item.ocId, fileId: item.fileId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels, store: thumbnailStore, client: client)
             }
         }
     }
@@ -329,10 +329,10 @@ extension RemoteGalleryViewController: UICollectionViewDelegate, UICollectionVie
             guard let item = dataSource.itemIdentifier(for: indexPath) else { continue }
             if item.isDirectory {
                 for tile in item.coverTiles {
-                    ImageLoader.shared.cancelPrefetch(ocId: tile.ocId, etag: tile.etag, pixels: NextcloudConfig.coverTilePixels)
+                    thumbnailStore.imageLoader.cancelPrefetch(ocId: tile.ocId, etag: tile.etag, pixels: NextcloudConfig.coverTilePixels)
                 }
             } else if item.hasPreview {
-                ImageLoader.shared.cancelPrefetch(ocId: item.ocId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels)
+                thumbnailStore.imageLoader.cancelPrefetch(ocId: item.ocId, etag: item.etag, pixels: NextcloudConfig.gridThumbnailPixels)
             }
         }
     }

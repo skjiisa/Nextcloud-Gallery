@@ -2,7 +2,7 @@
 //  AppDelegate.swift
 //  Nextcloud Gallery
 //
-//  UIKit entry point. Owns the single, app-wide ``AppEnvironment`` (shared across
+//  UIKit entry point. Owns the app-wide ``SessionController`` (shared across
 //  scenes so the caches, client, and warming crawl are one per process).
 //
 
@@ -10,9 +10,7 @@ import UIKit
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    /// The single source of shared app state, built once at launch and shared by
-    /// every scene. (Replaces the SwiftUI `@State` that lived on the old `App`.)
-    let environment = AppEnvironment()
+    let sessions = SessionController()
 
     func application(
         _ application: UIApplication,

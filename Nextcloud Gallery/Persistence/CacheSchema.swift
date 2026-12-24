@@ -15,16 +15,16 @@ import SwiftData
 nonisolated enum CacheSchema {
     static let models: [any PersistentModel.Type] = [CachedItem.self, FolderState.self]
 
-    static func makeContainer() -> ModelContainer {
+    static func makeContainer(in directory: URL) -> ModelContainer {
         let schema = Schema(models)
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let configuration = ModelConfiguration(schema: schema, url: directory.appending(path: "default.store"))
 
         if let container = try? ModelContainer(for: schema, configurations: [configuration]) {
             return container
         }
 
         // Incompatible/corrupt store: discard it and retry once.
-        wipeStoreFiles()
+        wipeStoreFiles(in: directory)
         if let container = try? ModelContainer(for: schema, configurations: [configuration]) {
             return container
         }
@@ -35,8 +35,7 @@ nonisolated enum CacheSchema {
         return try! ModelContainer(for: schema, configurations: [memory])
     }
 
-    private static func wipeStoreFiles() {
-        let base = URL.applicationSupportDirectory
+    private static func wipeStoreFiles(in base: URL) {
         for name in ["default.store", "default.store-shm", "default.store-wal"] {
             try? FileManager.default.removeItem(at: base.appending(path: name))
         }

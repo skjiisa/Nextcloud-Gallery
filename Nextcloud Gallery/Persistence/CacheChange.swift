@@ -12,7 +12,7 @@
 
 import Foundation
 
-enum CacheChange {
+nonisolated enum CacheChange {
     static let didChange = Notification.Name("app.lyons.Nextcloud-Gallery.CacheStoreDidChange")
 
     /// userInfo key holding a `Set<String>` of affected parent-folder paths.
@@ -21,10 +21,10 @@ enum CacheChange {
     /// Posts a change for the given affected parent-folder paths (no-op if empty).
     /// Safe to call from any actor; NotificationCenter handles thread hand-off and
     /// observers receive it on the main queue.
-    static func post(parents: Set<String>) {
+    static func post(parents: Set<String>, store: CacheStore) {
         guard !parents.isEmpty else { return }
         NotificationCenter.default.post(
-            name: didChange, object: nil, userInfo: [parentsKey: parents]
+            name: didChange, object: store, userInfo: [parentsKey: parents]
         )
     }
 

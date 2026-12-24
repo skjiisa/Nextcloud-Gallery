@@ -230,7 +230,7 @@ extension NextcloudClient {
             request.httpBody = body.data(using: .utf8)
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await davSession.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw GalleryError.noData }
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 401 || http.statusCode == 403 { throw GalleryError.notAuthorized }

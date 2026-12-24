@@ -15,6 +15,7 @@ final class ThumbnailImageView: UIView {
 
     private var loadTask: Task<Void, Never>?
     private var currentKeyID: String?
+    private weak var currentStore: ThumbnailStore?
 
     var imageContentMode: UIView.ContentMode {
         get { imageView.contentMode }
@@ -72,18 +73,20 @@ final class ThumbnailImageView: UIView {
     /// decoded in memory; otherwise shows the placeholder and crossfades on arrival.
     func load(ocId: String, fileId: String, etag: String, pixels: Int, store: ThumbnailStore, client: NextcloudClient) {
         let key = ThumbKey(ocId: ocId, etag: etag, pixels: pixels)
-        if currentKeyID == key.id, imageView.image != nil { return }
+        if currentStore === store, currentKeyID == key.id, imageView.image != nil { return }
         cancel()
+        currentStore = store
         currentKeyID = key.id
 
-        if let cached = ImageLoader.shared.cachedImage(for: key) {
+        if let cached = store.imageLoader.cachedImage(for: key) {
             apply(cached, animated: false)
             return
         }
 
+        fullImage = nil
         showPlaceholder()
         loadTask = Task { [weak self] in
-            let image = await ImageLoader.shared.thumbnail(
+            let image = await store.imageLoader.thumbnail(
                 ocId: ocId, fileId: fileId, etag: etag, pixels: pixels, store: store, client: client
             )
             guard let self, self.currentKeyID == key.id, let image, !Task.isCancelled else { return }

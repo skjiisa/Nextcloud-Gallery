@@ -174,7 +174,7 @@ final class BrowseNavController: UIViewController {
         navController.setViewControllers(stack, animated: false)
         navController.delegate = self
 
-        albumObserver = AlbumEditor.observe { [weak self] change in self?.handleAlbumChange(change) }
+        albumObserver = AlbumEditor.observe(client: client) { [weak self] change in self?.handleAlbumChange(change) }
     }
 
     deinit {

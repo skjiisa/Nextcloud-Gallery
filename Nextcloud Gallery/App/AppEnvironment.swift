@@ -2,118 +2,125 @@
 //  AppEnvironment.swift
 //  Nextcloud Gallery
 //
-//  Top-level shared state: who's signed in, the configured client, the caches,
-//  and the warming coordinator.
-//
 
 import Foundation
-import SwiftData
 import Observation
 
-/// The single source of shared app state, injected into the environment.
-@Observable
+/// One sign-in shared by all scenes. Replace the entire environment at the
+/// boundary so even a retained viewer or a suspended task only has old stores.
 @MainActor
-final class AppEnvironment {
-    let modelContainer: ModelContainer
-    let cacheStore: CacheStore
-    let thumbnailStore = ThumbnailStore()
-    let fullImageStore = FullImageStore()
-    let networkMonitor = NetworkMonitor()
-    /// Remembered zoom + pan for "locked" photos, so they reopen reframed.
-    let zoomLockStore = ZoomLockStore()
-
-    private(set) var credentials: AccountCredentials?
-    private(set) var client: NextcloudClient?
-    private(set) var warmingCoordinator: WarmingCoordinator?
-
-    /// Whether the app is foreground-active; gates proactive warming.
-    private var isActive = true
-
-    var isSignedIn: Bool { credentials != nil }
+final class SessionController {
+    static let didChange = Notification.Name("GallerySessionDidChange")
+    private(set) var current: AppEnvironment?
+    private let monitor = NetworkMonitor()
 
     init() {
         NextcloudConfig.configure()
-        let container = CacheSchema.makeContainer()
-        modelContainer = container
-        cacheStore = CacheStore(modelContainer: container)
+        let saved = SessionStore.load()
+        SessionStorage.discardOrphans(keeping: saved?.account)
+        if let saved { activate(saved) }
+    }
 
-        if let saved = SessionStore.load() {
-            NextcloudClient.registerSession(saved)
-            activate(saved)
-        }
+    func completeLogin(_ credentials: AccountCredentials) {
+        SessionStore.save(credentials)
+        activate(credentials)
+    }
 
-        // Bound the on-disk caches at launch (oldest evicted beyond budget).
+    private func activate(_ credentials: AccountCredentials) {
+        current?.invalidate()
+        NextcloudClient.registerSession(credentials)
+        current = AppEnvironment(credentials: credentials, sessions: self, monitor: monitor)
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
+
+    fileprivate func signOut(_ environment: AppEnvironment) {
+        guard current === environment else { return }
+        SessionStore.clear()
+        environment.invalidate()
+        current = nil
+        NotificationCenter.default.post(name: Self.didChange, object: self)
+    }
+}
+
+/// All windows for this login share the client, caches and warming coordinator.
+@Observable
+@MainActor
+final class AppEnvironment {
+    let cacheStore: CacheStore
+    let thumbnailStore: ThumbnailStore
+    let fullImageStore: FullImageStore
+    let zoomLockStore: ZoomLockStore
+    private let networkMonitor: NetworkMonitor
+    private weak var sessions: SessionController?
+    private(set) var client: NextcloudClient?
+    private(set) var warmingCoordinator: WarmingCoordinator?
+    private var isActive = true
+
+    var credentials: AccountCredentials? { client?.credentials }
+
+    fileprivate init(credentials: AccountCredentials, sessions: SessionController, monitor: NetworkMonitor) {
+        self.sessions = sessions
+        networkMonitor = monitor
+        let client = NextcloudClient(credentials: credentials)
+        self.client = client
+        let directory = SessionStorage.directory(for: credentials.account)
+        cacheStore = CacheStore(modelContainer: CacheSchema.makeContainer(in: directory))
+        thumbnailStore = ThumbnailStore(directory: directory)
+        fullImageStore = FullImageStore(directory: directory)
+        zoomLockStore = ZoomLockStore(account: credentials.account)
+        warmingCoordinator = WarmingCoordinator(
+            client: client, cacheStore: cacheStore, thumbnailStore: thumbnailStore, monitor: monitor
+        )
+
         Task { [thumbnailStore, fullImageStore] in
             await thumbnailStore.reap(maxBytes: NextcloudConfig.thumbnailCacheBudgetBytes)
             await fullImageStore.reap(maxBytes: NextcloudConfig.fullImageCacheBudgetBytes)
         }
-    }
-
-    /// Called by the login flow once credentials are resolved.
-    func completeLogin(_ credentials: AccountCredentials) {
-        SessionStore.save(credentials)
-        NextcloudClient.registerSession(credentials)
-        activate(credentials)
-    }
-
-    /// Signs out and clears persisted credentials.
-    func signOut() {
-        warmingCoordinator?.pause()
-        warmingCoordinator = nil
-        if let account = credentials?.account {
-            NextcloudClient.removeSession(account)
-        }
-        SessionStore.clear()
-        credentials = nil
-        client = nil
-    }
-
-    /// Wipes the entire on-device library — cached folder tree, thumbnails, and
-    /// downloaded originals — without signing out. Warming is paused for the wipe
-    /// and then resumed, so the library re-crawls from scratch.
-    func clearLocalCache() async {
-        warmingCoordinator?.pause()
-
-        try? await cacheStore.clearAll()
-        await thumbnailStore.clear()
-        await fullImageStore.clear()
-        ImageLoader.shared.clearMemory()
-
         reconcileWarming()
     }
 
-    // MARK: - Warming control
+    func signOut() {
+        sessions?.signOut(self)
+    }
 
-    /// Updates foreground-active state (driven by scenePhase) and reconciles.
+    fileprivate func invalidate() {
+        guard let client else { return }
+        warmingCoordinator?.pause()
+        warmingCoordinator = nil
+        self.client = nil
+        client.invalidate()
+        thumbnailStore.imageLoader.clearMemory()
+        zoomLockStore.invalidate()
+        TabsModel.discard(account: client.credentials.account)
+        MediaFolder.discard(account: client.credentials.account)
+        Task { [thumbnailStore, fullImageStore] in
+            await thumbnailStore.clear()
+            await fullImageStore.clear()
+        }
+    }
+
+    /// Wipes the on-device library without signing out. The stores remain
+    /// bound to this login even if another window signs out during the wipe.
+    func clearLocalCache() async {
+        warmingCoordinator?.pause()
+        try? await cacheStore.clearAll()
+        await thumbnailStore.clear()
+        await fullImageStore.clear()
+        thumbnailStore.imageLoader.clearMemory()
+        reconcileWarming()
+    }
+
     func setActive(_ active: Bool) {
         isActive = active
         reconcileWarming()
     }
 
-    /// Starts or pauses warming based on current conditions (foreground + Wi-Fi).
-    func reconcileWarming() {
+    private func reconcileWarming() {
         guard let coordinator = warmingCoordinator else { return }
         if isActive && networkMonitor.isWiFi {
             coordinator.start()
         } else {
             coordinator.pause()
         }
-    }
-
-    private func activate(_ credentials: AccountCredentials) {
-        let client = NextcloudClient(credentials: credentials)
-        self.credentials = credentials
-        self.client = client
-        warmingCoordinator = WarmingCoordinator(
-            client: client, cacheStore: cacheStore, thumbnailStore: thumbnailStore, monitor: networkMonitor
-        )
-
-        // Backfill denormalized folder covers for libraries crawled before
-        // `CachedItem.coverTiles` existed (idempotent; a no-op once in sync).
-        Task { [cacheStore, account = credentials.account] in
-            try? await cacheStore.backfillFolderItemCovers(account: account)
-        }
-
-        reconcileWarming()
     }
 }

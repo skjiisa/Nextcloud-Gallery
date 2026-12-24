@@ -7,6 +7,9 @@
 
 import Foundation
 import Observation
+#if !os(visionOS)
+import SafariServices
+#endif
 
 /// Runs the web login flow: requests a login URL, presents it (the view shows a
 /// browser bound to ``browserURL``), polls until the user grants access, then
@@ -65,6 +68,11 @@ final class LoginFlowController {
         }
 
         phase = .starting
+        #if !os(visionOS)
+        // A fresh grant must not offer the last user's authenticated web session.
+        await SFSafariViewController.DataStore.default.clearWebsiteData()
+        guard phase == .starting else { return }
+        #endif
         let begin: (login: URL, endpoint: String, token: String)
         do {
             begin = try await NextcloudClient.beginLogin(serverURL: serverURL)
@@ -73,6 +81,7 @@ final class LoginFlowController {
             return
         }
 
+        guard phase == .starting else { return }
         loginURL = begin.login
         browserURL = IdentifiableURL(url: begin.login)
         phase = .awaitingGrant
@@ -110,9 +119,11 @@ final class LoginFlowController {
             let deadline = ContinuousClock.now.advanced(by: self?.pollDeadline ?? .seconds(900))
             while !Task.isCancelled {
                 if let grant = await NextcloudClient.pollLogin(token: token, endpoint: endpoint) {
+                    guard !Task.isCancelled else { return }
                     await self?.finish(grant)
                     return
                 }
+                guard !Task.isCancelled else { return }
                 if ContinuousClock.now >= deadline {
                     self?.timeOut()
                     return
@@ -137,27 +148,20 @@ final class LoginFlowController {
 
         let urlBase = WebDAVPath.normalized(grant.server)
         let user = grant.loginName
-        let account = AccountCredentials.makeAccount(user: user, urlBase: urlBase)
-
-        // Register with the login name as a provisional user id, then resolve the
-        // canonical user id from the profile.
-        let provisional = AccountCredentials(
-            account: account, urlBase: urlBase, user: user,
-            userId: user, appPassword: grant.appPassword
+        // A provisional login in another window must never mutate this session.
+        var credentials = AccountCredentials(
+            urlBase: urlBase, user: user, userId: user, appPassword: grant.appPassword
         )
-        NextcloudClient.registerSession(provisional)
-
+        NextcloudClient.registerSession(credentials)
         do {
-            let userId = try await NextcloudClient.resolveUserId(account: account, fallback: user)
-            let credentials = AccountCredentials(
-                account: account, urlBase: urlBase, user: user,
-                userId: userId, appPassword: grant.appPassword
-            )
+            credentials.userId = try await NextcloudClient.resolveUserId(account: credentials.account, fallback: user)
+            try Task.checkCancellation()
+            guard let onComplete else { throw CancellationError() }
             phase = .idle
-            onComplete?(credentials)
+            onComplete(credentials)
         } catch {
-            NextcloudClient.removeSession(account)
-            phase = .failed(GalleryError.loginFailed.userMessage)
+            NextcloudClient.removeSession(credentials.account)
+            if !Task.isCancelled { phase = .failed(GalleryError.loginFailed.userMessage) }
         }
     }
 

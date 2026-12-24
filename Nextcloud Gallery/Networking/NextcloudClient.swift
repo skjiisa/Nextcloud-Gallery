@@ -16,9 +16,17 @@ import Alamofire
 ///
 /// `nonisolated` (the project defaults to `@MainActor` isolation) so it can be
 /// called from background actors — the warming crawler and thumbnail pipeline.
-/// All stored state is immutable `Sendable` data.
+/// Only main-actor UI callbacks read the session validity flag.
 nonisolated final class NextcloudClient: Sendable {
     let credentials: AccountCredentials
+    @MainActor private(set) var isValid = true
+    let davSession = URLSession(configuration: .ephemeral)
+
+    @MainActor func invalidate() {
+        isValid = false
+        davSession.invalidateAndCancel()
+        Self.removeSession(credentials.account)
+    }
 
     init(credentials: AccountCredentials) {
         self.credentials = credentials
@@ -248,7 +256,15 @@ nonisolated final class NextcloudClient: Sendable {
 
     /// Tears down a NextcloudKit session (used on sign out).
     static func removeSession(_ account: String) {
-        NextcloudKit.shared.nkCommonInstance.nksessions.remove(account: account)
+        let sessions = NextcloudKit.shared.nkCommonInstance.nksessions
+        guard let session = sessions.session(forAccount: account) else { return }
+        // Cookie cleanup looks up the registered session, so it must run first.
         NextcloudKit.shared.deleteCookieStorageForAccount(account)
+        sessions.remove(account: account)
+        session.sessionData.session.invalidateAndCancel()
+        session.sessionDataNoCache.session.invalidateAndCancel()
+        session.sessionDownloadBackground.invalidateAndCancel()
+        session.sessionUploadBackground.invalidateAndCancel()
+        session.sessionUploadBackgroundWWan.invalidateAndCancel()
     }
 }

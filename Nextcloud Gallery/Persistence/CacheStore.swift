@@ -227,7 +227,7 @@ actor CacheStore {
             if let item = model as? CachedItem { parents.insert(item.parentPath) }
         }
         try modelContext.save()
-        CacheChange.post(parents: parents)
+        CacheChange.post(parents: parents, store: self)
     }
 
     // MARK: - Grid snapshots (UIKit reads, off-main)

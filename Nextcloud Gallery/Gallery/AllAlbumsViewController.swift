@@ -48,7 +48,7 @@ final class AllAlbumsViewController: UIViewController {
         setUpCollectionView()
         setUpStatusView()
         configureDataSource()
-        albumObserver = AlbumEditor.observe { [weak self] change in
+        albumObserver = AlbumEditor.observe(client: client) { [weak self] change in
             guard let self else { return }
             self.albumList.apply(change)
             self.applySnapshot()

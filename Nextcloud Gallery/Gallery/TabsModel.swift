@@ -28,7 +28,11 @@ final class TabsModel {
     // Bumped to v3 when the root became Home (not the Files folder): levels gained a
     // `kind` (folder/favorites/album) and the tab dropped its `rootMode`. Older saves
     // can't decode and are dropped, leaving one fresh tab at Home on first launch.
-    private static let storageKey = "openTabs.v3"
+    private static func storageKey(_ account: String) -> String { "openTabs.v3." + account }
+
+    static func discard(account: String) {
+        UserDefaults.standard.removeObject(forKey: storageKey(account))
+    }
 
     /// The signed-in account's client, used to build a `.files` new tab's destination.
     private let client: NextcloudClient
@@ -37,7 +41,7 @@ final class TabsModel {
         self.client = client
         let restoredTabs: [BrowseTab]
         let active: BrowseTab.ID
-        if let restored = Self.loadPersisted(), !restored.tabs.isEmpty {
+        if let restored = Self.loadPersisted(account: client.credentials.account), !restored.tabs.isEmpty {
             restoredTabs = restored.tabs.map(BrowseTab.init(persisted:))
             // Guard against a dangling active id from a corrupt/partial save.
             active = restored.tabs.contains { $0.id == restored.activeTabID }
@@ -171,13 +175,17 @@ final class TabsModel {
     /// Serializes the tab set. Cheap; called on structural changes and when the
     /// app backgrounds (to capture in-tab navigation that happened since).
     func save() {
+        guard client.isValid else { return }
         let snapshot = Persisted(tabs: tabs.map(\.persisted), activeTabID: activeTabID)
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        UserDefaults.standard.set(data, forKey: Self.storageKey)
+        UserDefaults.standard.set(data, forKey: Self.storageKey(client.credentials.account))
     }
 
-    private static func loadPersisted() -> Persisted? {
-        guard let data = UserDefaults.standard.data(forKey: storageKey) else { return nil }
-        return try? JSONDecoder().decode(Persisted.self, from: data)
+    private static func loadPersisted(account: String) -> Persisted? {
+        guard let data = UserDefaults.standard.data(forKey: storageKey(account)),
+              let saved = try? JSONDecoder().decode(Persisted.self, from: data),
+              saved.tabs.allSatisfy({ $0.path.allSatisfy { $0.account == account } })
+        else { return nil }
+        return saved
     }
 }

@@ -14,13 +14,13 @@ actor FullImageStore {
     private let directory: URL
     private var inFlight: [String: Task<URL, Error>] = [:]
 
-    init() {
-        var base = URL.applicationSupportDirectory.appending(path: "FullImages", directoryHint: .isDirectory)
+    init(directory: URL) {
+        var base = directory.appending(path: "FullImages", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? base.setResourceValues(values)
-        directory = base
+        self.directory = base
     }
 
     /// Returns a local file URL for the original file, downloading if needed.
@@ -32,16 +32,24 @@ actor FullImageStore {
         client: NextcloudClient,
         queue: DispatchQueue = .main
     ) async throws -> URL {
+        try Task.checkCancellation()
         let safeEtag = etag.replacing("/", with: "-").replacing("\"", with: "")
         let ext = URL(filePath: fileName).pathExtension
         let name = ext.isEmpty ? "\(ocId)_\(safeEtag)" : "\(ocId)_\(safeEtag).\(ext)"
-        let url = directory.appending(path: name)
+        let url = directory.appending(component: name)
 
         if FileManager.default.fileExists(atPath: url.path) { return url }
         if let existing = inFlight[name] { return try await existing.value }
 
         let task = Task<URL, Error> {
-            try await client.downloadFile(serverPath: serverPath, toPath: url.path, queue: queue)
+            // A cancelled NextcloudKit request can still finish writing. Publish
+            // only completed downloads and discard any late temporary file.
+            let temporary = directory.appending(component: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            try Task.checkCancellation()
+            try await client.downloadFile(serverPath: serverPath, toPath: temporary.path, queue: queue)
+            try Task.checkCancellation()
+            try FileManager.default.moveItem(at: temporary, to: url)
             return url
         }
         inFlight[name] = task

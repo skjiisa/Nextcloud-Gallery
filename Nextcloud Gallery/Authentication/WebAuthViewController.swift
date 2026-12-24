@@ -16,7 +16,11 @@ import WebKit
 
 final class WebAuthViewController: UIViewController, WKNavigationDelegate {
     private let url: URL
-    private let webView = WKWebView()
+    private let webView: WKWebView = {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        return WKWebView(frame: .zero, configuration: configuration)
+    }()
     private let progress = UIActivityIndicatorView(style: .medium)
 
     /// Called when the user taps Done (the flow keeps polling regardless).

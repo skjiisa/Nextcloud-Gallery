@@ -13,17 +13,17 @@ import Foundation
 nonisolated struct ThumbnailCacheLocation {
     let directory: URL
 
-    init() {
-        var base = URL.applicationSupportDirectory.appending(path: "Thumbnails", directoryHint: .isDirectory)
+    init(directory: URL) {
+        var base = directory.appending(path: "Thumbnails", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try? base.setResourceValues(values)
-        directory = base
+        self.directory = base
     }
 
     func fileURL(for key: ThumbKey) -> URL {
-        directory.appending(path: key.fileName)
+        directory.appending(component: key.fileName)
     }
 
     func exists(_ url: URL) -> Bool {
