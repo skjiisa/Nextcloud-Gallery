@@ -183,7 +183,7 @@ final class LoginFlowController {
             onComplete?(credentials)
         } catch {
             NextcloudClient.removeSession(account)
-            phase = .failed(GalleryError.loginMessage(for: error))
+            phase = .failed(GalleryError.loginFailed.userMessage)
         }
     }
 
