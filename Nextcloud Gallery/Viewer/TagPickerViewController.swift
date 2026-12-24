@@ -181,7 +181,7 @@ final class TagPickerViewController: UITableViewController {
                 }
                 state = .loaded
                 tableView.reloadData()
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.success()
             } catch {
                 presentError(error)
             }

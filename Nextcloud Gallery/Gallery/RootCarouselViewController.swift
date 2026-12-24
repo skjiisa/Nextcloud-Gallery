@@ -33,7 +33,7 @@ final class RootCarouselViewController: UIViewController, CarouselDragHandling {
 
     /// A soft tick when the carousel lands on a different tab — mirrors the viewer's
     /// page-change feedback so tab and photo paging feel the same.
-    private let selectionHaptic = UISelectionFeedbackGenerator()
+    private let haptics = Haptics()
 
     /// The tab switcher, shown as a child VC (not a modal) so the lift gesture's flying
     /// card can sit *above* the revealed grid and land in its slot. Settings stays modal.
@@ -282,7 +282,7 @@ final class RootCarouselViewController: UIViewController, CarouselDragHandling {
         isDragging = true
         liftSpringing = false
         upTrackingStarted = false
-        selectionHaptic.prepare()
+        haptics.prepareSelection()
         // Where the finger gripped, as a fraction of the page — the lift holds it there as the
         // card shrinks so the card stays under the fingertip.
         let f = view.convert(location, from: nil)
@@ -430,7 +430,7 @@ final class RootCarouselViewController: UIViewController, CarouselDragHandling {
             target = active - 1
         }
         let settled = -CGFloat(target - active) * slot
-        if target != active { selectionHaptic.selectionChanged() }
+        if target != active { haptics.selectionChanged() }
         let dur: TimeInterval = UIAccessibility.isReduceMotionEnabled ? 0.2 : 0.35
         // The crop masks + bar/neighbour fades do NOT drive page layout, so they stay on their
         // own CA / UIView curves over the same duration — they finish together with the settle.

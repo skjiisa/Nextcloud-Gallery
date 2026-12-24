@@ -8,9 +8,11 @@
 //
 
 import UIKit
+#if os(iOS)
 import SafariServices
+#endif
 
-final class LoginViewController: UIViewController, SFSafariViewControllerDelegate {
+final class LoginViewController: UIViewController {
     private let environment: AppEnvironment
     private let controller = LoginFlowController()
     private var observation: ObservationToken?
@@ -236,13 +238,15 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
 
     @objc private func reopenTapped() { controller.reopenBrowser() }
     @objc private func cancelTapped() { controller.cancel() }
+}
 
-    // MARK: - SFSafariViewControllerDelegate
-
+#if os(iOS)
+extension LoginViewController: SFSafariViewControllerDelegate {
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
         browserClosedByUser()
     }
 }
+#endif
 
 // MARK: - UITextFieldDelegate
 

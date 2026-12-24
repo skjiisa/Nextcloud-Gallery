@@ -84,8 +84,7 @@ final class PhotoViewerController: UIViewController {
     private var chromeHidden = false
     private var chromeHiddenBeforeDrag = false
 
-    private let selectionHaptic = UISelectionFeedbackGenerator()
-    private let dismissHaptic = UIImpactFeedbackGenerator(style: .medium)
+    private let haptics = Haptics()
     private var thresholdHapticFired = false
 
     private var saverObservation: ObservationToken?
@@ -271,7 +270,7 @@ final class PhotoViewerController: UIViewController {
         pageController.setViewControllers([page], direction: direction, animated: false)
         yieldChromeTap(to: page)
         updateTitle()
-        selectionHaptic.selectionChanged()
+        haptics.selectionChanged()
         if !fromFilmstrip { filmstrip.select(index: index, animated: true) }
     }
 
@@ -320,7 +319,7 @@ final class PhotoViewerController: UIViewController {
             currentPageVC?.applyLock(lock)
             cacheLockedThumbnail(for: photo, lock: lock)
         }
-        selectionHaptic.selectionChanged()
+        haptics.selectionChanged()
         configureTabBar()
     }
 
@@ -470,7 +469,7 @@ final class PhotoViewerController: UIViewController {
             // Freeze horizontal paging so a diagonal drag is a pure dismissal.
             pagingScrollView?.isScrollEnabled = false
             thresholdHapticFired = false
-            dismissHaptic.prepare()
+            haptics.prepareImpact()
             chromeHiddenBeforeDrag = chromeHidden
             beginSwipe()
 
@@ -479,7 +478,7 @@ final class PhotoViewerController: UIViewController {
             updateSwipe(translation: translation)
             if !thresholdHapticFired, translation.y > dismissThreshold {
                 thresholdHapticFired = true
-                dismissHaptic.impactOccurred()
+                haptics.impactOccurred()
             }
 
         case .ended, .cancelled, .failed:
@@ -711,7 +710,7 @@ final class PhotoViewerController: UIViewController {
         let tags = currentMetadata?.tags ?? []
         currentMetadata = PhotoMetadata(fileId: fileId, isFavorite: newValue, tags: tags)
         refreshFavoriteButton()
-        selectionHaptic.selectionChanged()
+        haptics.selectionChanged()
         let path = photo.serverPath
         Task { [weak self] in
             do {
@@ -738,10 +737,12 @@ final class PhotoViewerController: UIViewController {
     private func presentSheet(_ root: UIViewController) {
         let nav = UINavigationController(rootViewController: root)
         nav.modalPresentationStyle = .pageSheet
+        #if os(iOS)
         if let sheet = nav.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true
         }
+        #endif
         present(nav, animated: true)
     }
 
@@ -772,7 +773,7 @@ extension PhotoViewerController: UIPageViewControllerDataSource, UIPageViewContr
         yieldChromeTap(to: current as! PhotoPageViewController)
         updateTitle()
         filmstrip.select(index: index, animated: true)
-        selectionHaptic.selectionChanged()
+        haptics.selectionChanged()
     }
 }
 

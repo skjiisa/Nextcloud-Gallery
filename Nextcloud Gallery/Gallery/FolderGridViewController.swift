@@ -293,9 +293,9 @@ extension FolderGridViewController: UICollectionViewDelegate, UICollectionViewDa
         Task {
             do {
                 try await client.setFavorite(serverPath: path, favorite: favorite)
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.success()
             } catch {
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                Haptics.error()
             }
         }
     }
