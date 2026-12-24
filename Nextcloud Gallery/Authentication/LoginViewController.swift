@@ -25,6 +25,7 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
     private let subtitleLabel = UILabel()
     private let serverField = UITextField()
     private let signInButton = UIButton(configuration: .filled())
+    private let privacyButton = UIButton(configuration: .plain())
     private let errorLabel = UILabel()
     private lazy var signInStack = UIStackView(arrangedSubviews: [serverField, signInButton])
 
@@ -104,6 +105,9 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
 
         signInStack.axis = .vertical
         signInStack.spacing = metrics.controlSpacing
+        privacyButton.configuration?.title = "Privacy Policy"
+        privacyButton.addTarget(self, action: #selector(showPrivacyPolicy), for: .touchUpInside)
+        signInStack.addArrangedSubview(privacyButton)
 
         waitingLabel.text = "Waiting for you to finish signing in…"
         waitingLabel.font = .preferredFont(forTextStyle: .subheadline)
@@ -167,6 +171,7 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
         signInButton.configuration?.title = (controller.isBusy && !awaiting) ? nil : "Sign In"
         signInButton.isEnabled = !controller.serverURLString.isEmpty && !controller.isBusy
         serverField.isEnabled = !controller.isBusy
+        privacyButton.isEnabled = !controller.isBusy
 
         if case let .failed(message) = phase {
             errorLabel.text = message
@@ -210,6 +215,15 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
     }
 
     // MARK: - Actions
+
+    @objc private func showPrivacyPolicy() {
+        view.endEditing(true)
+        let policy = PrivacyPolicyViewController()
+        policy.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak policy] _ in
+            policy?.dismiss(animated: true)
+        })
+        present(UINavigationController(rootViewController: policy), animated: true)
+    }
 
     @objc private func serverTextChanged() {
         controller.serverURLString = serverField.text ?? ""

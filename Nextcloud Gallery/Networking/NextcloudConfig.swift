@@ -64,7 +64,16 @@ nonisolated enum NextcloudConfig {
     /// Max bytes kept for the original-file cache.
     static let fullImageCacheBudgetBytes = 1024 * 1024 * 1024
 
-    /// Configure NextcloudKit. Call once, early, on launch.
+    /// Disable logging before session setup can expose account identifiers or request URLs.
+    static func configure() {
+        NextcloudKit.configureLogger(logLevel: .disabled)
+        SessionConfiguration.configure()
+    }
+}
+
+private nonisolated enum SessionConfiguration {
+    static let groupIdentifier = NextcloudConfig.groupIdentifier
+
     static func configure() {
         NextcloudKit.shared.setup(groupIdentifier: groupIdentifier, delegate: nil)
     }
