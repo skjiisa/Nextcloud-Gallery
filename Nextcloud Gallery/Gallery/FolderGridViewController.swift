@@ -26,6 +26,7 @@ final class FolderGridViewController: UIViewController {
     private var dataSource: UICollectionViewDiffableDataSource<Int, GridItemSnapshot>!
     private let statusView = GridStatusView()
     private let refreshControl = UIRefreshControl()
+    private let refreshNotice = RefreshNotice()
 
     private var items: [GridItemSnapshot] = []
     private var isLoading = false
@@ -131,14 +132,13 @@ final class FolderGridViewController: UIViewController {
     private func makeLayout() -> UICollectionViewLayout {
         let metrics = LayoutMetrics(traits: traitCollection)
         return GalleryGridLayout.make(
-            minItemWidth: metrics.minGridCellSize * browseTab.zoom.cellSizeMultiplier,
+            zoom: browseTab.zoom, baseCellSize: metrics.minGridCellSize,
             spacing: metrics.gridSpacing, sectionInset: metrics.contentPadding
         )
     }
 
     private func setUpCollectionView() {
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
         collectionView.showsVerticalScrollIndicator = false
@@ -147,6 +147,9 @@ final class FolderGridViewController: UIViewController {
         refreshControl.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         collectionView.refreshControl = refreshControl
         view.addSubview(collectionView)
+        refreshNotice.install(above: collectionView, in: view) { [weak self] in
+            Task { await self?.load() }
+        }
     }
 
     private func setUpStatusView() {
@@ -210,6 +213,7 @@ final class FolderGridViewController: UIViewController {
     }
 
     private func updateStatus() {
+        refreshNotice.show(items.isEmpty ? nil : errorMessage, loading: isLoading)
         if isLoading && items.isEmpty {
             statusView.showLoading()
         } else if let errorMessage, items.isEmpty {
@@ -222,6 +226,7 @@ final class FolderGridViewController: UIViewController {
     }
 
     private func load() async {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
         updateStatus()
@@ -294,9 +299,9 @@ extension FolderGridViewController: UICollectionViewDelegate, UICollectionViewDa
         Task {
             do {
                 try await client.setFavorite(serverPath: path, favorite: favorite)
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                Haptics.success()
             } catch {
-                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                Haptics.error()
             }
         }
     }

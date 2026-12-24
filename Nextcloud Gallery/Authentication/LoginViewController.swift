@@ -8,9 +8,11 @@
 //
 
 import UIKit
+#if os(iOS)
 import SafariServices
+#endif
 
-final class LoginViewController: UIViewController, SFSafariViewControllerDelegate {
+final class LoginViewController: UIViewController {
     private let sessions: SessionController
     private let controller = LoginFlowController()
     private var observation: ObservationToken?
@@ -25,6 +27,7 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
     private let subtitleLabel = UILabel()
     private let serverField = UITextField()
     private let signInButton = UIButton(configuration: .filled())
+    private let privacyButton = UIButton(configuration: .plain())
     private let errorLabel = UILabel()
     private lazy var signInStack = UIStackView(arrangedSubviews: [serverField, signInButton])
 
@@ -109,6 +112,9 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
 
         signInStack.axis = .vertical
         signInStack.spacing = metrics.controlSpacing
+        privacyButton.configuration?.title = "Privacy Policy"
+        privacyButton.addTarget(self, action: #selector(showPrivacyPolicy), for: .touchUpInside)
+        signInStack.addArrangedSubview(privacyButton)
 
         waitingLabel.text = "Waiting for you to finish signing in…"
         waitingLabel.font = .preferredFont(forTextStyle: .subheadline)
@@ -169,9 +175,10 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
 
         // Sign-in button: spinner while busy, disabled with no server entered.
         signInButton.configuration?.showsActivityIndicator = controller.isBusy && !awaiting
-        signInButton.configuration?.title = (controller.isBusy && !awaiting) ? nil : "Sign In"
-        signInButton.isEnabled = !controller.serverURLString.isEmpty && !controller.isBusy
+        signInButton.configuration?.title = phase == .starting ? "Cancel" : "Sign In"
+        signInButton.isEnabled = phase == .starting || (!controller.serverURLString.isEmpty && !controller.isBusy)
         serverField.isEnabled = !controller.isBusy
+        privacyButton.isEnabled = !controller.isBusy
 
         if case let .failed(message) = phase {
             errorLabel.text = message
@@ -216,24 +223,39 @@ final class LoginViewController: UIViewController, SFSafariViewControllerDelegat
 
     // MARK: - Actions
 
+    @objc private func showPrivacyPolicy() {
+        view.endEditing(true)
+        let policy = PrivacyPolicyViewController()
+        policy.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak policy] _ in
+            policy?.dismiss(animated: true)
+        })
+        present(UINavigationController(rootViewController: policy), animated: true)
+    }
+
     @objc private func serverTextChanged() {
         controller.serverURLString = serverField.text ?? ""
     }
 
     @objc private func signInTapped() {
+        if controller.phase == .starting {
+            controller.cancel()
+            return
+        }
         view.endEditing(true)
         Task { await controller.start() }
     }
 
     @objc private func reopenTapped() { controller.reopenBrowser() }
     @objc private func cancelTapped() { controller.cancel() }
+}
 
-    // MARK: - SFSafariViewControllerDelegate
-
+#if os(iOS)
+extension LoginViewController: SFSafariViewControllerDelegate {
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
         browserClosedByUser()
     }
 }
+#endif
 
 // MARK: - UITextFieldDelegate
 

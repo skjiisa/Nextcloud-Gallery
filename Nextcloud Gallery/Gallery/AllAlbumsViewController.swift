@@ -18,6 +18,7 @@ final class AllAlbumsViewController: UIViewController {
     private var dataSource: UICollectionViewDiffableDataSource<Int, Album>!
     private let statusView = GridStatusView()
     private let refreshControl = UIRefreshControl()
+    private let refreshNotice = RefreshNotice()
 
     private let albumList = AlbumList()
     private var isLoading = false
@@ -88,13 +89,15 @@ final class AllAlbumsViewController: UIViewController {
 
     private func setUpCollectionView() {
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
         collectionView.delegate = self
         refreshControl.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         collectionView.refreshControl = refreshControl
         view.addSubview(collectionView)
+        refreshNotice.install(above: collectionView, in: view) { [weak self] in
+            Task { await self?.load() }
+        }
     }
 
     private func setUpStatusView() {
@@ -140,6 +143,7 @@ final class AllAlbumsViewController: UIViewController {
     }
 
     private func updateStatus() {
+        refreshNotice.show(albumList.albums.isEmpty ? nil : errorMessage, loading: isLoading)
         let albums = albumList.albums
         if isLoading && albums.isEmpty {
             statusView.showLoading()

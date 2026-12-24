@@ -13,18 +13,19 @@ nonisolated enum GalleryError: Error, Sendable, Equatable {
     case notAuthorized
     case cancelled
     case noData
+    case invalidResponse
     case invalidServerURL
     case loginFailed
     case network(code: Int, description: String)
 
     init(_ nkError: NKError) {
-        switch nkError.errorCode {
-        case 401, 403:
+        switch nkError.kind {
+        case .unauthorized:
             self = .notAuthorized
-        case NSURLErrorCancelled, -999:
+        case .cancelled:
             self = .cancelled
         default:
-            self = .network(code: nkError.errorCode, description: nkError.errorDescription)
+            self = .network(code: nkError.errorCode, description: nkError.localizedGenericMessage)
         }
     }
 }
@@ -43,8 +44,9 @@ extension GalleryError {
     /// A short, user-facing message.
     var userMessage: String {
         switch self {
-        case .notAuthorized: "You're not authorized. Try signing in again."
+        case .notAuthorized: "The server rejected your sign-in. If this continues, sign out in Settings and sign in again."
         case .cancelled: "The request was cancelled."
+        case .invalidResponse: "The server sent an unexpected response. Try again later."
         case .noData: "The server returned no data."
         case .invalidServerURL: "That doesn't look like a valid server address."
         case .loginFailed: "Sign in failed. Please try again."

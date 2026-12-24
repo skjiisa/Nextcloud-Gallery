@@ -61,7 +61,11 @@ final class GlassTabBar: UIView {
 
     static let preferredHeight: CGFloat = 56
 
+    #if os(visionOS)
+    private let effectView = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+    #else
     private let effectView = UIVisualEffectView(effect: UIGlassEffect())
+    #endif
     private let zoomOutButton = GlassTabBar.iconButton("minus.magnifyingglass", accessibility: "Zoom Out")
     private let zoomInButton = GlassTabBar.iconButton("plus.magnifyingglass", accessibility: "Zoom In")
     private let galleryButton = GlassTabBar.iconButton("square.grid.3x3", accessibility: "Gallery")
@@ -86,7 +90,7 @@ final class GlassTabBar: UIView {
     private var hapticArmed = false
     /// Upward travel at which releasing would open the switcher — used only to arm the haptic.
     private let liftThreshold: CGFloat = 72
-    private let haptic = UIImpactFeedbackGenerator(style: .medium)
+    private let haptics = Haptics()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -278,7 +282,7 @@ final class GlassTabBar: UIView {
         switch recognizer.state {
         case .began:
             hapticArmed = false
-            haptic.prepare()
+            haptics.prepareImpact()
 
         case .changed:
             // Report the raw drag — the coordinator drives carousel vs. lift and can swap
@@ -303,7 +307,7 @@ final class GlassTabBar: UIView {
     private func updateLiftHaptic(up: CGFloat, side: CGFloat) {
         let willLift = up >= liftThreshold && up >= side
         if willLift, !hapticArmed {
-            haptic.impactOccurred()
+            haptics.impactOccurred()
             hapticArmed = true
         } else if !willLift {
             hapticArmed = false

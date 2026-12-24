@@ -123,28 +123,47 @@ final class LoginFlowController {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             let deadline = ContinuousClock.now.advanced(by: self?.pollDeadline ?? .seconds(900))
+            var failures = 0
             while !Task.isCancelled {
-                if let grant = await NextcloudClient.pollLogin(token: token, endpoint: endpoint) {
-                    await self?.finish(grant)
-                    return
+                do {
+                    let grant = try await NextcloudClient.pollLogin(token: token, endpoint: endpoint)
+                    guard !Task.isCancelled else { return }
+                    if let grant {
+                        await self?.finish(grant)
+                        return
+                    }
+                    failures = 0
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    // Allow short outages during browser approval without losing the flow.
+                    failures += 1
+                    if failures >= 3 || !Self.canRetryPoll(error) {
+                        self?.failPolling(GalleryError.loginMessage(for: error))
+                        return
+                    }
                 }
                 guard !Task.isCancelled else { return }
                 if ContinuousClock.now >= deadline {
-                    self?.timeOut()
+                    self?.failPolling("Sign-in timed out. Please try again.")
                     return
                 }
-                try? await Task.sleep(for: .seconds(1))
+                // One second while pending, then two and four seconds on failures.
+                try? await Task.sleep(for: .seconds(1 << failures))
             }
         }
     }
 
-    /// Polling ran past its deadline without a grant. Surface a retryable error.
-    private func timeOut() {
+    private static func canRetryPoll(_ error: Error) -> Bool {
+        guard case let GalleryError.network(code, _) = error else { return false }
+        return code < 0 || code == 408 || (500...599).contains(code)
+    }
+
+    private func failPolling(_ message: String) {
         guard case .awaitingGrant = phase else { return }
         pollTask = nil
         browserURL = nil
         loginURL = nil
-        phase = .failed(GalleryError.loginFailed.userMessage)
+        phase = .failed(message)
     }
 
     private func finish(_ grant: (server: String, loginName: String, appPassword: String)) async {

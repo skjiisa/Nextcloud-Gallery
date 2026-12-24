@@ -23,6 +23,7 @@ final class FlatGalleryViewController: UIViewController {
     private var dataSource: UICollectionViewDiffableDataSource<Int, GridItemSnapshot>!
     private let statusView = GridStatusView()
     private let refreshControl = UIRefreshControl()
+    private let refreshNotice = RefreshNotice()
 
     /// Every photo under the subtree, straight from the cache. `items` is this set
     /// after the active ``GalleryFilter`` is applied — it's what the grid, viewer,
@@ -115,14 +116,13 @@ final class FlatGalleryViewController: UIViewController {
     private func makeLayout() -> UICollectionViewLayout {
         let metrics = LayoutMetrics(traits: traitCollection)
         return GalleryGridLayout.make(
-            minItemWidth: metrics.minGridCellSize * browseTab.zoom.cellSizeMultiplier,
+            zoom: browseTab.zoom, baseCellSize: metrics.minGridCellSize,
             spacing: tileSpacing, sectionInset: tileSpacing
         )
     }
 
     private func setUpCollectionView() {
         collectionView = UICollectionView(frame: view.bounds, collectionViewLayout: makeLayout())
-        collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .systemBackground
         collectionView.alwaysBounceVertical = true
         collectionView.showsVerticalScrollIndicator = false
@@ -131,6 +131,9 @@ final class FlatGalleryViewController: UIViewController {
         refreshControl.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         collectionView.refreshControl = refreshControl
         view.addSubview(collectionView)
+        refreshNotice.install(above: collectionView, in: view) { [weak self] in
+            Task { await self?.load() }
+        }
     }
 
     private func setUpStatusView() {
@@ -313,22 +316,20 @@ final class FlatGalleryViewController: UIViewController {
     /// on the server (not the cache), so the set is cached for the screen's lifetime and
     /// only re-read when needed: `force` re-fetches an already-loaded set (favorites
     /// changed in the viewer, or the filter was just switched on), keeping the current
-    /// results visible while it refreshes; ``load`` (pull-to-refresh) clears it outright.
+    /// results visible while it refreshes, even when the refresh fails.
     private func loadFavoritesIfNeeded(force: Bool = false) {
         guard !isLoadingFavorites else { return }
-        if !force, favoriteOcIds != nil { return }
+        if !force, favoriteOcIds != nil || favoritesError != nil { return }
         isLoadingFavorites = true
         favoritesError = nil
         updateStatus()
         Task {
-            defer { isLoadingFavorites = false }
             do {
                 favoriteOcIds = try await client.favoriteImageOcIds()
-            } catch is CancellationError {
-                return
             } catch {
                 favoritesError = (error as? GalleryError)?.userMessage ?? error.localizedDescription
             }
+            isLoadingFavorites = false
             applyFilter()
         }
     }
@@ -341,21 +342,17 @@ final class FlatGalleryViewController: UIViewController {
     }
 
     private func updateStatus() {
+        let activeFavoritesError = appliedFilter.contains(.favorites) ? favoritesError : nil
+        let loading = isLoading || (appliedFilter.contains(.favorites) && isLoadingFavorites)
+        refreshNotice.show(items.isEmpty ? nil : activeFavoritesError ?? errorMessage, loading: loading)
         guard items.isEmpty else { statusView.hide(); return }
-        // The favorites set is still resolving — we can't yet say "no favorites".
-        if appliedFilter.contains(.favorites), favoriteOcIds == nil, favoritesError == nil {
+        if loading {
             statusView.showLoading()
-        } else if let favoritesError {
+        } else if let favoritesError = activeFavoritesError {
             statusView.showError(symbol: "exclamationmark.triangle", title: "Couldn't load favorites", message: favoritesError)
-        } else if allItems.isEmpty, isLoading {
-            // Genuine first load: nothing cached yet and the recursive search is running.
-            statusView.showLoading()
-        } else if let errorMessage, allItems.isEmpty {
+        } else if let errorMessage {
             statusView.showError(symbol: "exclamationmark.triangle", title: "Couldn't load", message: errorMessage)
         } else {
-            // The cache is populated but the active filter excluded everything. Show the
-            // filter's empty state rather than waiting on the background search — if it
-            // later turns up a match, the cache observer re-applies the filter.
             let empty = filterEmptyState
             statusView.showEmpty(symbol: empty.symbol, title: empty.title, message: empty.message)
         }
@@ -373,10 +370,11 @@ final class FlatGalleryViewController: UIViewController {
     }
 
     private func load() async {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
-        // A refresh should also re-read favorites (they may have changed server-side).
-        favoriteOcIds = nil
+        // Retry favorites independently. A failed SEARCH won't trigger a cache update.
+        if appliedFilter.contains(.favorites) { loadFavoritesIfNeeded(force: true) }
         updateStatus()
         defer {
             isLoading = false

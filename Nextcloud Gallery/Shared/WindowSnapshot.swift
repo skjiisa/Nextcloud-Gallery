@@ -17,7 +17,7 @@ enum WindowSnapshot {
     static func render(_ view: UIView, afterScreenUpdates: Bool = false) -> UIImage? {
         guard view.bounds.width > 0, view.bounds.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat()
-        format.scale = view.window?.screen.scale ?? 0   // 0 → device scale
+        format.scale = view.traitCollection.displayScale
         let renderer = UIGraphicsImageRenderer(bounds: view.bounds, format: format)
         return renderer.image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: afterScreenUpdates) }
     }

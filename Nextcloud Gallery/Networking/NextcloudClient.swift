@@ -54,7 +54,9 @@ nonisolated final class NextcloudClient: Sendable {
             options: options
         )
         guard result.error == .success else { throw GalleryError(result.error) }
-        guard var files = result.files else { throw GalleryError.noData }
+        // Even an empty folder includes itself. A proxy login page can arrive
+        // as HTTP 200 and be decoded by NextcloudKit as an empty list.
+        guard var files = result.files, !files.isEmpty else { throw GalleryError.invalidResponse }
 
         // The first element is the folder itself; remove it by matching its path,
         // falling back to dropping the first entry.
@@ -63,7 +65,7 @@ nonisolated final class NextcloudClient: Sendable {
             WebDAVPath.normalized($0.serverUrl + "/" + $0.fileName) == target
         }) {
             files.remove(at: index)
-        } else if !files.isEmpty {
+        } else {
             files.removeFirst()
         }
         return files
@@ -135,7 +137,20 @@ nonisolated final class NextcloudClient: Sendable {
             options: options
         )
         guard result.error == .success else { throw GalleryError(result.error) }
-        return result.files ?? []
+        return try Self.checkedListing(result.files, response: result.responseData)
+    }
+
+    /// SEARCH and Favorites REPORT can legitimately be empty. NextcloudKit also
+    /// returns [] for a proxy's HTML page. Don't replace good results (or prune
+    /// cached photos) without a DAV response.
+    static func checkedListing(_ files: [NKFile]?, response: AFDataResponse<Data>?) throws -> [NKFile] {
+        guard let files else { throw GalleryError.invalidResponse }
+        if files.isEmpty {
+            guard let data = response?.data, DAVResponse.isMultistatus(data) else {
+                throw GalleryError.invalidResponse
+            }
+        }
+        return files
     }
 
     /// Minimal XML text escaping for a path interpolated into the SEARCH body.
@@ -199,29 +214,39 @@ nonisolated final class NextcloudClient: Sendable {
         let options = NKRequestOptions(customUserAgent: NextcloudConfig.userAgent)
         do {
             let result = try await NextcloudKit.shared.getLoginFlowV2(serverUrl: serverURL, options: options)
+            // The SDK also accepts relative URLs, which Safari can't present.
+            guard isWebURL(result.login), isWebURL(result.endpoint), !result.token.isEmpty else {
+                throw GalleryError.invalidResponse
+            }
             return (login: result.login, endpoint: result.endpoint.absoluteString, token: result.token)
-        } catch {
-            throw GalleryError.loginFailed
+        } catch let error as NKError {
+            throw GalleryError(error)
         }
     }
 
+    private static func isWebURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty else { return false }
+        return scheme == "https" || scheme == "http"
+    }
+
     /// Step 2 of web login: one poll attempt. Returns the granted credentials
-    /// once the user approves access in the browser, otherwise `nil`.
+    /// once approved. Only HTTP 404 means the grant is still pending.
     static func pollLogin(
         token: String,
         endpoint: String
-    ) async -> (server: String, loginName: String, appPassword: String)? {
+    ) async throws -> (server: String, loginName: String, appPassword: String)? {
         let options = NKRequestOptions(customUserAgent: NextcloudConfig.userAgent)
         let result = await NextcloudKit.shared.getLoginFlowV2PollAsync(
             token: token,
             endpoint: endpoint,
             options: options
         )
-        guard result.error == .success,
-              let server = result.server,
-              let loginName = result.loginName,
-              let appPassword = result.appPassword
-        else { return nil }
+        if result.responseData?.response?.statusCode == 404 { return nil }
+        guard result.error == .success else { throw GalleryError(result.error) }
+        guard let server = result.server, let url = URL(string: server), isWebURL(url),
+              let loginName = result.loginName, !loginName.isEmpty,
+              let appPassword = result.appPassword, !appPassword.isEmpty
+        else { throw GalleryError.invalidResponse }
         return (server: server, loginName: loginName, appPassword: appPassword)
     }
 
@@ -266,5 +291,25 @@ nonisolated final class NextcloudClient: Sendable {
         session.sessionDownloadBackground.invalidateAndCancel()
         session.sessionUploadBackground.invalidateAndCancel()
         session.sessionUploadBackgroundWWan.invalidateAndCancel()
+    }
+}
+
+/// Only needed for ambiguous empty listings. Avoid parsing large galleries twice.
+private nonisolated final class DAVResponse: NSObject, XMLParserDelegate {
+    private var validRoot: Bool?
+
+    static func isMultistatus(_ data: Data) -> Bool {
+        let parser = XMLParser(data: data)
+        parser.shouldProcessNamespaces = true
+        let delegate = DAVResponse()
+        parser.delegate = delegate
+        return parser.parse() && delegate.validRoot == true
+    }
+
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+                qualifiedName qName: String?, attributes attributeDict: [String: String]) {
+        if validRoot == nil {
+            validRoot = elementName == "multistatus" && namespaceURI == "DAV:"
+        }
     }
 }
