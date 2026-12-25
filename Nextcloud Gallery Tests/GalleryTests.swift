@@ -1,9 +1,27 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Nextcloud_Gallery
 
 @MainActor
 struct GalleryTests {
+    @Test func switcherCannotScrollToANewTabBeforeItsCardsReload() throws {
+        let credentials = AccountCredentials(urlBase: "https://example.invalid", user: "test",
+                                             userId: "test", appPassword: "")
+        defer { TabsModel.discard(account: credentials.account) }
+        let tabs = TabsModel(client: NextcloudClient(credentials: credentials))
+        let switcher = TabSwitcherViewController(tabs: tabs)
+        switcher.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let original = tabs.activeTabID
+        let frame = try #require(switcher.cardFrame(forTab: original, in: switcher.view))
+        #expect(!frame.isEmpty)
+
+        // Dismissal can run before the switcher's observation callback.
+        let newTab = tabs.newTab()
+        #expect(switcher.cardFrame(forTab: newTab.id, in: switcher.view) == nil)
+        #expect(switcher.cardFrame(forTab: original, in: switcher.view) == frame)
+    }
+
     @Test func restoredTabKeepsNavigationAndFiltersButDropsViewerState() throws {
         let routes: [BrowseRoute] = [.allAlbums(account: "fixture"), .album(named: "Trip", account: "fixture")]
         let tab = BrowseTab(path: routes, sort: .folderOrder, zoom: .large, aspectFill: false,

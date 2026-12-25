@@ -720,12 +720,15 @@ final class RootCarouselViewController: UIViewController, CarouselDragHandling {
             switcher.removeFromParent()
         }
 
-        guard !UIAccessibility.isReduceMotionEnabled, let from = switcher.cardFrame(forTab: tabs.activeTabID, in: view) else {
+        // A new tab has no preview to grow, even if the grid has already reloaded.
+        guard !UIAccessibility.isReduceMotionEnabled,
+              let snapshot = tabs.activeTab.snapshot,
+              let from = switcher.cardFrame(forTab: tabs.activeTabID, in: view) else {
             UIView.animate(withDuration: 0.2, animations: { switcher.view.alpha = 0 }, completion: { _ in tearDown() })
             return
         }
 
-        let card = makeFlyingCard(image: tabs.activeTab.snapshot, frame: from)
+        let card = makeFlyingCard(image: snapshot, frame: from)
         card.layer.borderWidth = 3
         view.addSubview(card)
         switcher.setCardHidden(true, forTab: tabs.activeTabID)
