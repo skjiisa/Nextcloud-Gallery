@@ -10,6 +10,9 @@ import UIKit
 
 final class TabSwitcherViewController: UIViewController {
     private let tabs: TabsModel
+    // The carousel can dismiss us before our observation callback runs. Keep
+    // index paths tied to the tabs in the grid until we reload it.
+    private var displayedTabs: [BrowseTab] = []
     private var collectionView: UICollectionView!
     private var observation: ObservationToken?
     /// While set, this tab's card body is hidden (its title stays) so its snapshot can
@@ -55,11 +58,10 @@ final class TabSwitcherViewController: UIViewController {
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         self.navItem = item
-        updateTitle()
 
         observation = observeChanges { [weak self] in
             guard let self else { return }
-            _ = self.tabs.tabs.map(\.id)
+            self.displayedTabs = self.tabs.tabs
             _ = self.tabs.activeTabID
             self.collectionView.reloadData()
             self.updateTitle()
@@ -69,7 +71,7 @@ final class TabSwitcherViewController: UIViewController {
     private weak var navItem: UINavigationItem?
 
     private func updateTitle() {
-        let count = tabs.tabs.count
+        let count = displayedTabs.count
         navItem?.title = "\(count) \(count == 1 ? "Tab" : "Tabs")"
     }
 
@@ -101,9 +103,9 @@ final class TabSwitcherViewController: UIViewController {
     /// grid to bring it on-screen first if needed. Used to fly the lifted tab into — and
     /// later out of — its slot. Nil if the tab isn't in the grid.
     func cardFrame(forTab id: UUID, in space: UICoordinateSpace) -> CGRect? {
-        guard let idx = tabs.tabs.firstIndex(where: { $0.id == id }) else { return nil }
-        let indexPath = IndexPath(item: idx, section: 0)
         view.layoutIfNeeded()
+        guard let idx = displayedTabs.firstIndex(where: { $0.id == id }) else { return nil }
+        let indexPath = IndexPath(item: idx, section: 0)
         if !isCellFullyVisible(indexPath) {
             collectionView.scrollToItem(at: indexPath, at: .centeredVertically, animated: false)
             collectionView.layoutIfNeeded()
@@ -123,7 +125,7 @@ final class TabSwitcherViewController: UIViewController {
     /// flying card. The title stays put, marking where the card will land.
     func setCardHidden(_ hidden: Bool, forTab id: UUID) {
         hiddenTabID = hidden ? id : nil
-        guard let idx = tabs.tabs.firstIndex(where: { $0.id == id }) else { return }
+        guard let idx = displayedTabs.firstIndex(where: { $0.id == id }) else { return }
         let cell = collectionView.cellForItem(at: IndexPath(item: idx, section: 0)) as? TabCardCell
         cell?.isCardHidden = hidden
     }
@@ -146,12 +148,12 @@ final class TabSwitcherViewController: UIViewController {
 
 extension TabSwitcherViewController: UICollectionViewDataSource, UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
-        tabs.tabs.count
+        displayedTabs.count
     }
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: TabCardCell.reuseID, for: indexPath) as! TabCardCell
-        let tab = tabs.tabs[indexPath.item]
+        let tab = displayedTabs[indexPath.item]
         cell.configure(snapshot: tab.snapshot, title: tab.title, isActive: tab.id == tabs.activeTabID) { [weak self] in
             self?.tabs.closeTab(tab.id)
         }
@@ -160,7 +162,7 @@ extension TabSwitcherViewController: UICollectionViewDataSource, UICollectionVie
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        let tab = tabs.tabs[indexPath.item]
+        let tab = displayedTabs[indexPath.item]
         tabs.select(tab.id)
         tabs.isShowingSwitcher = false
     }
